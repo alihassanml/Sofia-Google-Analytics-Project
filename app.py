@@ -156,7 +156,7 @@ async def lifespan(_: FastAPI):
     await http.aclose()
 
 
-app = FastAPI(title="Creator Intelligence - Stage 1 + 2", lifespan=lifespan)
+app = FastAPI(title="SofiaPulse API - Stage 1 + 2", lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_KEY,
@@ -611,14 +611,15 @@ async def google_get(cid: str, url: str, params: dict | None = None, raw: bool =
     return resp.text if raw else resp.json()
 
 
-def date_range(days: int):
-    end = datetime.now(PACIFIC).date()
+def date_range(days: int, offset: int = 0):
+    end = datetime.now(PACIFIC).date() - timedelta(days=offset)
     return (end - timedelta(days=days - 1)).isoformat(), end.isoformat()
 
 
-async def analytics(cid: str, days: int, metrics: str, **extra) -> list[dict]:
-    """Run one YouTube Analytics API query and return rows as dicts."""
-    start, end = date_range(days)
+async def analytics(cid: str, days: int, metrics: str, offset: int = 0, **extra) -> list[dict]:
+    """Run one YouTube Analytics API query and return rows as dicts.
+    offset=days gives the previous period of the same length (for "vs previous" changes)."""
+    start, end = date_range(days, offset)
     params = {"ids": "channel==MINE", "startDate": start, "endDate": end, "metrics": metrics, **extra}
     key = f"me:{cid}:an:" + json.dumps(params, sort_keys=True)
     cached = cache_get(key)
@@ -658,25 +659,44 @@ async def me(request: Request):
             "channel": {"id": row["channel_id"], "title": row["title"], "logo": row["logo"]}}
 
 
-@app.get("/api/me/overview")
-async def me_overview(days: int = DAYS, cid: str = Depends(current_creator)):
-    m = "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,shares"
-    totals = await analytics(cid, days, m)
-    daily = await analytics(cid, days, "views,estimatedMinutesWatched,subscribersGained,subscribersLost",
-                            dimensions="day", sort="day")
-    t = totals[0] if totals else {}
-    gained, lost = to_int(t.get("subscribersGained")) or 0, to_int(t.get("subscribersLost")) or 0
+def pct_change(now, before):
+    if not before:
+        return None
+    return round((now - before) * 100 / abs(before), 1)
+
+
+def summarize(row: dict) -> dict:
+    gained, lost = to_int(row.get("subscribersGained")) or 0, to_int(row.get("subscribersLost")) or 0
     return {
-        "days": days,
-        "views": to_int(t.get("views")) or 0,
-        "watch_hours": round((to_float(t.get("estimatedMinutesWatched")) or 0) / 60),
-        "avg_view_duration": duration_text(to_float(t.get("averageViewDuration")) or 0),
-        "avg_percent_viewed": round(to_float(t.get("averageViewPercentage")) or 0, 1),
+        "views": to_int(row.get("views")) or 0,
+        "watch_hours": round((to_float(row.get("estimatedMinutesWatched")) or 0) / 60),
+        "avg_view_seconds": to_float(row.get("averageViewDuration")) or 0,
+        "avg_percent_viewed": round(to_float(row.get("averageViewPercentage")) or 0, 1),
         "subscribers_gained": gained,
         "subscribers_lost": lost,
         "subscribers_net": gained - lost,
-        "likes": to_int(t.get("likes")) or 0,
-        "shares": to_int(t.get("shares")) or 0,
+        "likes": to_int(row.get("likes")) or 0,
+        "shares": to_int(row.get("shares")) or 0,
+    }
+
+
+@app.get("/api/me/overview")
+async def me_overview(days: int = DAYS, cid: str = Depends(current_creator)):
+    m = ("views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,"
+         "subscribersGained,subscribersLost,likes,shares")
+    now_rows = await analytics(cid, days, m)
+    prev_rows = await analytics(cid, days, m, offset=days)
+    daily = await analytics(cid, days, "views,estimatedMinutesWatched,subscribersGained,subscribersLost",
+                            dimensions="day", sort="day")
+    now = summarize(now_rows[0] if now_rows else {})
+    prev = summarize(prev_rows[0] if prev_rows else {})
+    return {
+        "days": days,
+        **now,
+        "avg_view_duration": duration_text(now["avg_view_seconds"]),
+        "change": {k: pct_change(now[k], prev[k]) for k in
+                   ("views", "watch_hours", "avg_view_seconds", "avg_percent_viewed", "subscribers_net",
+                    "likes", "shares")},
         "daily": [{"date": r["day"], "views": to_int(r.get("views")) or 0,
                    "watch_hours": round((to_float(r.get("estimatedMinutesWatched")) or 0) / 60, 1),
                    "net_subscribers": (to_int(r.get("subscribersGained")) or 0) - (to_int(r.get("subscribersLost")) or 0)}

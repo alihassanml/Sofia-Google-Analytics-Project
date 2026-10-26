@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Creator Lookup</title>
+<title>SofiaPulse | Creator Intelligence</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -16,178 +16,255 @@
     --accent: #824DF1;
     --accent-hover: #6F3BDE;
     --accent-soft: #F3EEFE;
-    --danger: #C0362C;
-    --danger-soft: #FDEEEC;
+    --up: #12805C;
+    --up-soft: #E8F6F0;
+    --down: #C0362C;
+    --down-soft: #FDEEEC;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #FFFFFF; color: var(--ink); font: 15px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 110px; }
-  button { font: inherit; cursor: pointer; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: #FFFFFF; color: var(--ink); font: 15px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  a { color: inherit; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .hidden { display: none !important; }
+  .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
-  /* Search area */
-  .top { text-align: center; margin-bottom: 28px; }
-  h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 6px; }
-  .sub { color: var(--muted); margin: 0 0 22px; }
+  /* ---------- Navbar ---------- */
+  .topbar { position: sticky; top: 0; z-index: 20; background: #fff; border-bottom: 1px solid var(--line); }
+  .topbar .container { display: flex; align-items: center; gap: 28px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; background: none; border: 0; padding: 0; }
+  .brand svg { flex: none; }
+  .links { display: flex; gap: 4px; flex: 1; }
+  .links button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .links button:hover { background: var(--soft); color: var(--ink); }
+  .links button[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+  .count { background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 0 7px; line-height: 18px; }
+  .right { display: flex; align-items: center; gap: 10px; }
+  .btn { border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: 600; border-radius: 10px; padding: 10px 18px; font-size: 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+  .btn:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .btn.ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+  .btn.ghost:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: #fff; }
+  .me-chip { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 12px 4px 4px; font-size: 14px; font-weight: 500; }
+  .me-chip:hover { border-color: var(--accent); }
+  .me-chip img, .me-chip .dot { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--soft); }
+
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+  main { padding: 36px 0 120px; flex: 1; }
+
+  /* ---------- Home ---------- */
+  .hero { text-align: center; padding: 28px 0 32px; }
+  .hero h1 { font-size: 36px; line-height: 1.2; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 10px; }
+  .hero p { color: var(--muted); font-size: 16px; margin: 0 0 28px; }
   .search { display: flex; gap: 8px; max-width: 640px; margin: 0 auto; }
   .search input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
   .search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  .btn { border: 0; background: var(--accent); color: #fff; font-weight: 600; border-radius: 12px; padding: 14px 22px; }
-  .btn:hover:not(:disabled) { background: var(--accent-hover); }
-  .btn:disabled { opacity: .6; cursor: default; }
-  .examples { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
-  .examples button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
-  .examples button:hover { border-color: var(--accent); color: var(--accent); }
+  .search .btn { padding: 14px 24px; font-size: 15px; border-radius: 12px; }
+  .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .chips button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+  .chips button:hover { border-color: var(--accent); color: var(--accent); }
   .quota { font-size: 13px; color: var(--muted); margin-top: 14px; }
-  .quota.warn { color: var(--danger); }
+  .quota.warn { color: var(--down); }
 
   .msg { max-width: 640px; margin: 16px auto; padding: 12px 16px; border-radius: 10px; font-size: 14px; text-align: center; }
-  .msg.error { background: var(--danger-soft); color: var(--danger); }
+  .msg.error { background: var(--down-soft); color: var(--down); }
   .msg.info { background: var(--accent-soft); }
   .loading { text-align: center; color: var(--muted); padding: 24px 0; }
 
-  /* Result rows: whole row is tappable */
-  .results { display: flex; flex-direction: column; gap: 10px; }
+  .results { display: flex; flex-direction: column; gap: 10px; max-width: 860px; margin: 0 auto; }
   .item { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; }
   .item:hover { border-color: var(--accent); }
-  .item .open { flex: 1; display: flex; align-items: center; gap: 14px; background: none; border: 0; text-align: left; padding: 0; color: inherit; min-width: 0; }
+  .item .open { flex: 1; display: flex; align-items: center; gap: 14px; background: none; border: 0; text-align: left; padding: 0; min-width: 0; }
   .avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: var(--soft); flex: none; }
   .name { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--muted); }
-  .add { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 500; flex: none; }
+  .add { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 500; flex: none; }
   .add:hover { border-color: var(--accent); color: var(--accent); }
   .add.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
-  /* Channel page */
-  .back { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0; margin-bottom: 20px; }
-  .head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  .head .avatar { width: 76px; height: 76px; }
-  .head .title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
-  .head .grow { flex: 1; min-width: 200px; }
-  .links { display: flex; gap: 8px; }
-  .link-btn { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 500; color: var(--ink); text-decoration: none; background: #fff; }
-  .link-btn:hover { border-color: var(--accent); color: var(--accent); }
-  .desc { color: var(--muted); font-size: 14px; white-space: pre-line; max-height: 4.8em; overflow: hidden; margin: 14px 0 0; }
+  /* ---------- Shared page parts ---------- */
+  .page-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+  .page-head .avatar { width: 64px; height: 64px; }
+  .page-head .grow { flex: 1; min-width: 200px; }
+  .page-head h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.3; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--up); background: var(--up-soft); border-radius: 999px; padding: 2px 10px; margin-top: 4px; }
+  .desc { color: var(--muted); font-size: 14px; white-space: pre-line; max-height: 4.8em; overflow: hidden; margin: 0 0 20px; max-width: 75ch; }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 14px; }
+  .card { border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: #fff; }
+  .card + .card, .grid + .card, .card + .grid, .grid + .grid, .kpis + .card, .kpis + .grid { margin-top: 16px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .card-head h2 { margin: 0; }
+  .grid > .card { margin-top: 0 !important; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .sub-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 0 10px; }
+  .sub-title:first-child { margin-top: 0; }
+  .note { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
 
-  h2 { font-size: 17px; font-weight: 600; margin: 28px 0 12px; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-  .stat { background: var(--soft); border-radius: 12px; padding: 14px 16px; }
-  .stat .v { font-size: 22px; font-weight: 700; }
-  .stat .l { font-size: 13px; color: var(--muted); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; background: #fff; }
+  .kpi .l { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .kpi .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 6px; line-height: 1.2; }
+  .chg { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 1px 6px; }
+  .chg.up { color: var(--up); background: var(--up-soft); }
+  .chg.down { color: var(--down); background: var(--down-soft); }
+  .chg.flat { color: var(--muted); background: var(--soft); }
+  .kpi .s { font-size: 12px; color: var(--muted); margin-left: 4px; }
+
+  .seg { display: inline-flex; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 60px; gap: 12px; align-items: center; font-size: 13px; margin-bottom: 10px; }
+  .bar-row:last-child { margin-bottom: 0; }
+  .bar-row .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .track { height: 8px; background: var(--soft); border-radius: 999px; overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .bar-row .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--soft); gap: 2px; }
+  .split span { background: var(--accent); }
+  .split span:nth-child(2) { background: #C3A8F8; }
+  .split span:nth-child(3) { background: #E3D6FC; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; margin-top: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  .chart-wrap { position: relative; }
+  .chart { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
+  .tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; font-size: 12px; border-radius: 8px; padding: 6px 10px; white-space: nowrap; transform: translate(-50%, -110%); }
+  .tip b { display: block; font-size: 14px; }
+
+  .vrow { display: grid; grid-template-columns: 28px 120px 1fr; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .vrow:first-child { padding-top: 0; }
+  .vlist > div:last-child .vrow, .vlist > div:last-child { border-bottom: 0; }
+  .rank { font-weight: 700; color: var(--muted); text-align: center; }
+  .vrow img { width: 120px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; background: var(--soft); }
+  .vrow a { font-weight: 600; text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .vrow a:hover { color: var(--accent); }
+  .nums { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .nums b { color: var(--ink); font-weight: 600; }
+  .text-btn { border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 13px; padding: 6px 0 0; }
+  .retention { padding: 4px 0 16px 42px; }
 
   .video { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
   .video .row { display: flex; gap: 12px; }
   .video img { width: 120px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; flex: none; background: var(--soft); }
-  .video a { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .video a { font-weight: 600; text-decoration: none; }
   .video a:hover { color: var(--accent); }
-  .nums { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin-top: 4px; }
-  .nums b { color: var(--ink); font-weight: 600; }
-  .show-comments { border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 13px; padding: 8px 0 0; }
   .comments { margin-top: 10px; border-top: 1px solid var(--line); }
   .comment { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .comment:last-child { border-bottom: 0; }
   .comment .who { font-weight: 600; font-size: 13px; }
   .comment p { margin: 2px 0 0; white-space: pre-line; }
 
-  /* Compare */
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
-  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   th { background: var(--soft); font-weight: 600; }
   tr:last-child td { border-bottom: 0; }
   td:first-child { color: var(--muted); }
 
-  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px 20px; }
-  .bar .in { max-width: 860px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
-  .bar .txt { flex: 1; font-size: 14px; }
-  .bar .clear { border: 0; background: none; color: var(--muted); font-size: 14px; }
+  .skel { background: var(--soft); border-radius: 10px; min-height: 96px; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .5; } }
+  @media (prefers-reduced-motion: reduce) { .skel { animation: none; } html { scroll-behavior: auto; } }
 
+  .danger { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .danger button { border: 1px solid var(--down-soft); background: #fff; color: var(--down); border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 500; }
+  .danger button:hover { border-color: var(--down); }
 
-  /* Top nav */
-  .nav { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; min-height: 40px; }
-  .nav-btn { border: 1px solid var(--accent); background: #fff; color: var(--accent); font-weight: 600; border-radius: 10px; padding: 8px 14px; font-size: 14px; text-decoration: none; }
-  .nav-btn:hover { background: var(--accent-soft); }
-  .nav-btn.solid { background: var(--accent); color: #fff; }
-  .nav-btn.solid:hover { background: var(--accent-hover); }
+  .connect-cta { max-width: 520px; margin: 40px auto; text-align: center; }
+  .connect-cta h1 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .connect-cta p { color: var(--muted); margin: 0 0 22px; }
 
-  /* Dashboard */
-  .private { font-size: 13px; color: var(--muted); margin-top: 4px; }
-  .periods { display: flex; gap: 6px; flex-wrap: wrap; margin: 24px 0 4px; }
-  .periods button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
-  .periods button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .stat .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-  .card h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
-  .bar-row { display: grid; grid-template-columns: 110px 1fr 56px; gap: 10px; align-items: center; font-size: 13px; margin-bottom: 8px; }
-  .bar-row:last-child { margin-bottom: 0; }
-  .track { height: 8px; background: var(--soft); border-radius: 999px; overflow: hidden; }
-  .fill { height: 100%; background: var(--accent); border-radius: 999px; }
-  .bar-row .pct { text-align: right; color: var(--muted); }
-  .chart { width: 100%; height: auto; display: block; }
-  .chart-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .note { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
-  .danger-link { border: 0; background: none; color: var(--danger); font-size: 13px; font-weight: 500; padding: 0; }
+  .tray { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px 0; z-index: 15; }
+  .tray .container { display: flex; align-items: center; gap: 12px; }
+  .tray .txt { flex: 1; font-size: 14px; }
+  .tray .clear { border: 0; background: none; color: var(--muted); font-size: 14px; }
 
-  footer { margin-top: 48px; font-size: 12px; color: var(--muted); text-align: center; }
+  footer { border-top: 1px solid var(--line); padding: 20px 0; font-size: 12px; color: var(--muted); }
+  footer .container { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
-  @media (max-width: 560px) {
-    .bar-row { grid-template-columns: 84px 1fr 48px; }
+  @media (max-width: 720px) {
+    .links { display: none; }
+    .topbar .container { justify-content: space-between; }
+    .hero h1 { font-size: 28px; }
     .search { flex-direction: column; }
-    .video img { width: 96px; }
-    h1 { font-size: 24px; }
+    .vrow { grid-template-columns: 24px 88px 1fr; }
+    .vrow img { width: 88px; }
+    .retention { padding-left: 0; }
+    .bar-row { grid-template-columns: 96px 1fr 52px; }
+    .me-chip span { display: none; }
   }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <nav class="nav" id="nav"></nav>
 
-  <!-- HOME -->
-  <section id="home">
-    <div class="top">
-      <h1>Creator Lookup</h1>
-      <p class="sub">Type a topic to find creators, or paste a YouTube link.</p>
-      <form class="search" id="form">
-        <input id="q" placeholder="e.g. home workout, or youtube.com/@channel" aria-label="Topic or YouTube link" autocomplete="off" required>
-        <button class="btn" id="go" type="submit">Search</button>
-      </form>
-      <div class="examples" id="examples">
-        <button type="button">Fitness</button>
-        <button type="button">Cooking</button>
-        <button type="button">Tech reviews</button>
-        <button type="button">Travel</button>
+<header class="topbar">
+  <div class="container">
+    <button class="brand" data-go="home" aria-label="SofiaPulse home">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#824DF1"/><polyline points="5,16 10,16 13,9 17,21 20,14 25,14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      SofiaPulse
+    </button>
+    <nav class="links" aria-label="Main">
+      <button data-go="home" aria-current="page">Find creators</button>
+      <button data-go="compare">Compare <span class="count hidden" id="nav-count">0</span></button>
+      <button data-go="dash">My channel</button>
+    </nav>
+    <div class="right" id="nav-right"></div>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+
+    <!-- HOME -->
+    <section id="home">
+      <div class="hero">
+        <h1>Find and understand YouTube creators</h1>
+        <p>Search by topic, or paste any YouTube link to see a creator's numbers.</p>
+        <form class="search" id="form">
+          <input id="q" placeholder="e.g. home workout, or youtube.com/@channel" aria-label="Topic or YouTube link" autocomplete="off" required>
+          <button class="btn" id="go" type="submit">Search</button>
+        </form>
+        <div class="chips" id="chips">
+          <button type="button">Fitness</button>
+          <button type="button">Cooking</button>
+          <button type="button">Tech reviews</button>
+          <button type="button">Travel</button>
+          <button type="button">Personal finance</button>
+        </div>
+        <div class="quota" id="quota"></div>
       </div>
-      <div class="quota" id="quota"></div>
-    </div>
-    <div id="msg"></div>
-    <div class="results" id="results"></div>
-  </section>
+      <div id="msg"></div>
+      <div class="results" id="results"></div>
+    </section>
 
-  <!-- CHANNEL -->
-  <section id="channel" class="hidden"></section>
+    <section id="channel" class="hidden"></section>
+    <section id="compare" class="hidden"></section>
+    <section id="dash" class="hidden"></section>
+  </div>
+</main>
 
-  <!-- COMPARE -->
-  <section id="compare" class="hidden"></section>
+<footer>
+  <div class="container">
+    <span>SofiaPulse, creator intelligence</span>
+    <span>Data from YouTube. Your dashboard is private to you.</span>
+  </div>
+</footer>
 
-  <!-- MY DASHBOARD (Stage 2) -->
-  <section id="dash" class="hidden"></section>
-
-  <footer>Data from YouTube. Public lookups are not saved. Your dashboard is private to you.</footer>
-</div>
-
-<div class="bar hidden" id="bar">
-  <div class="in">
-    <span class="txt" id="bar-txt"></span>
-    <button class="clear" id="bar-clear">Clear</button>
-    <button class="btn" id="bar-go">Compare</button>
+<div class="tray hidden" id="tray">
+  <div class="container">
+    <span class="txt" id="tray-txt"></span>
+    <button class="clear" id="tray-clear">Clear</button>
+    <button class="btn" id="tray-go">Compare</button>
   </div>
 </div>
 
 <script>
 const $ = (s) => document.querySelector(s);
 const picked = new Map();
+const me = { connected: false, oauth: false, channel: null, days: 28, metric: "views" };
+let currentPage = "home";
 
 /* ---------- helpers ---------- */
 function el(tag, attrs = {}, ...kids) {
@@ -204,31 +281,57 @@ function el(tag, attrs = {}, ...kids) {
   }
   return n;
 }
-const full = (n) => n == null ? "Not shown" : n.toLocaleString();
+const put = (box, ...kids) => box.replaceChildren(...kids.flat().filter(Boolean));
+const full = (n) => n == null ? "Not shown" : Number(n).toLocaleString();
 const short = (n) => n == null ? "Not shown" : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 const date = (d) => d ? new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+const dayShort = (d) => new Date(d + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const subs = (c) => c.subscribers_hidden ? "Hidden" : short(c.subscribers);
 const meta = (parts) => el("div", { class: "meta" }, ...parts.filter(Boolean).map(p => el("span", {}, p)));
-const stat = (v, l) => el("div", { class: "stat" }, el("div", { class: "v" }, v), el("div", { class: "l" }, l));
+const skel = (h = 96) => el("div", { class: "skel", style: `min-height:${h}px` });
 const loading = (t) => el("div", { class: "loading" }, t);
+const countryName = (() => { try { const d = new Intl.DisplayNames(["en"], { type: "region" }); return (c) => d.of(c) || c; } catch { return (c) => c; } })();
 
 async function api(path) {
   const r = await fetch(path);
   const data = await r.json().catch(() => ({}));
-  updateQuota();
+  if (r.status === 401 && path.startsWith("/api/me")) { me.connected = false; me.channel = null; renderNav(); }
   if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
   return data;
 }
-function message(box, text, kind = "error") {
-  box.replaceChildren(text ? el("div", { class: `msg ${kind}` }, text) : "");
-}
+function message(box, text, kind = "error") { put(box, text ? el("div", { class: `msg ${kind}` }, text) : null); }
+
 function page(name) {
+  currentPage = name;
   for (const p of ["home", "channel", "compare", "dash"]) $("#" + p).classList.toggle("hidden", p !== name);
+  document.querySelectorAll(".links button").forEach(b => b.toggleAttribute("aria-current", b.dataset.go === name || (name === "channel" && b.dataset.go === "home")));
+  document.querySelectorAll(".links button[aria-current]").forEach(b => b.setAttribute("aria-current", "page"));
   window.scrollTo(0, 0);
 }
-const backBtn = () => el("button", { class: "back", onclick: () => page("home") }, "← Back");
+document.addEventListener("click", (e) => {
+  const go = e.target.closest("[data-go]")?.dataset.go;
+  if (!go) return;
+  if (go === "home") page("home");
+  if (go === "compare") openCompare();
+  if (go === "dash") openDash();
+});
 
-/* ---------- quota line ---------- */
+/* ---------- navbar right side ---------- */
+function renderNav() {
+  const right = $("#nav-right");
+  if (me.connected && me.channel) {
+    put(right, el("button", { class: "me-chip", onclick: openDash },
+      me.channel.logo ? el("img", { src: me.channel.logo, alt: "" }) : el("span", { class: "dot" }),
+      el("span", {}, me.channel.title)));
+  } else if (me.oauth) {
+    put(right, el("a", { class: "btn", href: "/auth/login" }, "Connect my channel"));
+  } else put(right);
+}
+async function loadMe() {
+  try { const d = await (await fetch("/api/me")).json(); Object.assign(me, { connected: d.connected, oauth: d.oauth_ready, channel: d.channel || null }); }
+  catch { /* shown in quota line */ }
+  renderNav();
+}
 async function updateQuota() {
   try {
     const s = await (await fetch("/api/status")).json();
@@ -240,31 +343,28 @@ async function updateQuota() {
   } catch { $("#quota").textContent = "Can't reach the app. Is it running?"; }
 }
 
-/* ---------- one box: link or topic ---------- */
+/* =========================================================
+   STAGE 1: find creators
+   ========================================================= */
 const isLink = (s) => /youtu\.?be|youtube\.com/i.test(s) || s.startsWith("@") || /^UC[\w-]{22}$/.test(s);
-
 async function run(q) {
   q = q.trim(); if (!q) return;
   const btn = $("#go"); btn.disabled = true;
   message($("#msg"), ""); $("#results").replaceChildren();
   try {
-    if (isLink(q)) { await openChannel(q); }
+    if (isLink(q)) await openChannel(q);
     else {
-      $("#results").replaceChildren(loading("Finding creators"));
+      put($("#results"), skel(76), skel(76), skel(76));
       const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
-      $("#results").replaceChildren(...data.results.map(row));
+      put($("#results"), data.results.map(row));
       if (!data.results.length) message($("#msg"), `No creators found for “${q}”. Try another word.`, "info");
     }
   } catch (e) { $("#results").replaceChildren(); message($("#msg"), e.message); }
-  finally { btn.disabled = false; }
+  finally { btn.disabled = false; updateQuota(); }
 }
 $("#form").addEventListener("submit", (e) => { e.preventDefault(); run($("#q").value); });
-$("#examples").addEventListener("click", (e) => {
-  if (e.target.tagName !== "BUTTON") return;
-  $("#q").value = e.target.textContent; run(e.target.textContent);
-});
+$("#chips").addEventListener("click", (e) => { if (e.target.tagName === "BUTTON") { $("#q").value = e.target.textContent; run(e.target.textContent); } });
 
-/* ---------- compare picking ---------- */
 function addButton(c) {
   const b = el("button", { class: "add", "data-id": c.id });
   const paint = () => { const on = picked.has(c.id); b.classList.toggle("on", on); b.textContent = on ? "Added" : "+ Compare"; };
@@ -274,94 +374,77 @@ function addButton(c) {
     else if (picked.size >= 5) { alert("You can compare up to 5 channels."); return; }
     else picked.set(c.id, c);
     document.querySelectorAll(`.add[data-id="${c.id}"]`).forEach(x => x.dispatchEvent(new CustomEvent("paint")));
-    updateBar();
+    updateTray();
   });
-  b.addEventListener("paint", paint);
-  paint();
+  b.addEventListener("paint", paint); paint();
   return b;
 }
-function updateBar() {
+function updateTray() {
   const n = picked.size;
-  $("#bar").classList.toggle("hidden", n === 0);
-  $("#bar-txt").textContent = n === 1 ? "1 channel picked. Pick one more to compare." : `${n} channels picked.`;
-  $("#bar-go").disabled = n < 2;
+  $("#tray").classList.toggle("hidden", n === 0 || currentPage === "compare");
+  $("#tray-txt").textContent = n === 1 ? "1 channel picked. Pick one more to compare." : `${n} channels picked.`;
+  $("#tray-go").disabled = n < 2;
+  $("#nav-count").textContent = n; $("#nav-count").classList.toggle("hidden", n === 0);
 }
-$("#bar-clear").addEventListener("click", () => {
-  picked.clear(); document.querySelectorAll(".add").forEach(x => x.dispatchEvent(new CustomEvent("paint"))); updateBar();
-});
-$("#bar-go").addEventListener("click", openCompare);
+$("#tray-clear").addEventListener("click", () => { picked.clear(); document.querySelectorAll(".add").forEach(x => x.dispatchEvent(new CustomEvent("paint"))); updateTray(); });
+$("#tray-go").addEventListener("click", openCompare);
 
-/* ---------- search result row ---------- */
 function row(c) {
   return el("div", { class: "item" },
     el("button", { class: "open", onclick: () => openChannel(c.id).catch(e => { page("home"); message($("#msg"), e.message); }) },
       c.logo ? el("img", { class: "avatar", src: c.logo, alt: "", loading: "lazy" }) : el("div", { class: "avatar" }),
-      el("div", { style: "min-width:0" },
-        el("div", { class: "name" }, c.title),
-        meta([`${subs(c)} subscribers`, `${short(c.videos)} videos`]))),
+      el("div", { style: "min-width:0" }, el("div", { class: "name" }, c.title), meta([`${subs(c)} subscribers`, `${short(c.videos)} videos`]))),
     addButton(c));
 }
 
-/* ---------- channel page ---------- */
+const kpi = (label, value, extra) => el("div", { class: "kpi" }, el("div", { class: "l" }, label), el("div", { class: "v" }, value), extra || null);
+const backBtn = () => el("button", { class: "btn ghost", style: "margin-bottom:20px", onclick: () => page("home") }, "← Back");
+
 async function openChannel(q) {
   const box = $("#channel");
-  box.replaceChildren(backBtn(), loading("Opening channel"));
+  put(box, backBtn(), skel(80), el("div", { style: "height:16px" }), skel(110));
   page("channel");
   let c;
   try { c = await api(`/api/channel?q=${encodeURIComponent(q)}`); }
-  catch (e) { page("home"); throw e; }
+  catch (e) { page("home"); throw e; } finally { updateQuota(); }
 
-  const averages = el("div");
-  const videos = el("div", {}, loading("Loading videos"));
-
-  box.replaceChildren(
-    backBtn(),
-    el("div", { class: "head" },
+  const avgBox = el("div"); const vids = el("div", {}, skel(90), el("div", { style: "height:10px" }), skel(90));
+  put(box, backBtn(),
+    el("div", { class: "page-head" },
       c.logo ? el("img", { class: "avatar", src: c.logo, alt: "" }) : el("div", { class: "avatar" }),
-      el("div", { class: "grow" },
-        el("div", { class: "title" }, c.title),
-        meta([c.handle, c.country ? `Country: ${c.country}` : null, c.joined ? `Joined ${date(c.joined)}` : null])),
-      el("div", { class: "links" },
-        el("a", { class: "link-btn", href: c.url, target: "_blank", rel: "noopener" }, "Open on YouTube"),
-        addButton(c))),
+      el("div", { class: "grow" }, el("h1", {}, c.title), meta([c.handle, c.country ? `Country: ${countryName(c.country)}` : null, c.joined ? `Joined ${date(c.joined)}` : null])),
+      el("div", { class: "right" }, el("a", { class: "btn ghost", href: c.url, target: "_blank", rel: "noopener" }, "Open on YouTube"), addButton(c))),
     c.description ? el("p", { class: "desc" }, c.description) : null,
-    el("div", { class: "stats", style: "margin-top:20px" },
-      stat(c.subscribers_hidden ? "Hidden" : full(c.subscribers), "Subscribers"),
-      stat(full(c.views), "Total views"),
-      stat(full(c.videos), "Videos")),
-    averages,
-    el("h2", {}, "Latest videos"),
-    videos);
+    el("div", { class: "kpis" },
+      kpi("Subscribers", c.subscribers_hidden ? "Hidden" : full(c.subscribers)),
+      kpi("Total views", full(c.views)),
+      kpi("Videos", full(c.videos))),
+    avgBox,
+    el("div", { class: "card", style: "margin-top:16px" }, el("h2", {}, "Latest videos"), vids));
 
   try {
     const d = await api(`/api/channel/${c.id}/videos?max_results=12`);
-    if (!d.videos.length) { videos.replaceChildren(el("p", { class: "loading" }, "No public videos yet.")); return; }
+    if (!d.videos.length) { put(vids, loading("No public videos yet.")); return; }
     const m = d.metrics;
-    averages.replaceChildren(
+    put(avgBox, el("div", { class: "card", style: "margin-top:16px" },
       el("h2", {}, `Average of the last ${m.videos_counted} videos`),
-      el("div", { class: "stats" },
-        stat(full(m.avg_views), "Views"),
-        stat(full(m.avg_likes), "Likes"),
-        stat(full(m.avg_comments), "Comments"),
-        stat(m.avg_duration || "Not shown", "Length")));
-    videos.replaceChildren(...d.videos.map(videoCard));
-  } catch (e) { message(videos, e.message); }
+      el("div", { class: "kpis" }, kpi("Views", full(m.avg_views)), kpi("Likes", full(m.avg_likes)), kpi("Comments", full(m.avg_comments)), kpi("Length", m.avg_duration || "Not shown"))));
+    put(vids, d.videos.map(videoCard));
+  } catch (e) { message(vids, e.message); }
 }
 
 function videoCard(v) {
   const list = el("div", { class: "comments hidden" });
-  const toggle = el("button", { class: "show-comments" }, "Show comments");
+  const toggle = el("button", { class: "text-btn" }, "Show comments");
   toggle.addEventListener("click", async () => {
     const open = list.classList.toggle("hidden") === false;
     toggle.textContent = open ? "Hide comments" : "Show comments";
     if (!open || list.dataset.done) return;
-    list.replaceChildren(loading("Loading comments"));
+    put(list, loading("Loading comments"));
     try {
       const d = await api(`/api/video/${v.id}/comments?max_results=20`);
       list.dataset.done = "1";
-      list.replaceChildren(...(d.comments.length ? d.comments.map(c =>
-        el("div", { class: "comment" }, el("div", { class: "who" }, c.author), el("p", {}, c.text)))
-        : [el("p", { class: "loading" }, "No comments yet.")]));
+      put(list, d.comments.length ? d.comments.map(c => el("div", { class: "comment" }, el("div", { class: "who" }, c.author), el("p", {}, c.text))) : loading("No comments yet."));
     } catch (e) { message(list, e.message); }
   });
   return el("div", { class: "video" },
@@ -373,186 +456,227 @@ function videoCard(v) {
           el("span", {}, el("b", {}, short(v.views)), " views"),
           el("span", {}, el("b", {}, v.likes == null ? "Hidden" : short(v.likes)), " likes"),
           el("span", {}, el("b", {}, v.comments == null ? "Off" : short(v.comments)), " comments"),
-          el("span", {}, `${date(v.published)}  ${v.duration}`)),
-        v.comments === 0 || v.comments == null ? null : toggle)),
+          el("span", {}, `${date(v.published)}   ${v.duration}`)),
+        v.comments ? toggle : null)),
     list);
 }
 
-/* ---------- compare page ---------- */
 async function openCompare() {
   const box = $("#compare");
-  box.replaceChildren(backBtn(), loading("Comparing"));
-  page("compare");
+  page("compare"); updateTray();
+  if (picked.size < 2) {
+    put(box, el("div", { class: "connect-cta" }, el("h1", {}, "Compare creators"),
+      el("p", {}, "Tap “+ Compare” on 2 to 5 creators, then come back here."),
+      el("button", { class: "btn", onclick: () => page("home") }, "Find creators")));
+    return;
+  }
+  put(box, skel(240));
   try {
     const { channels } = await api(`/api/compare?ids=${[...picked.keys()].join(",")}`);
     const rows = [
       ["Subscribers", c => c.subscribers_hidden ? "Hidden" : full(c.subscribers)],
       ["Total views", c => full(c.views)],
       ["Videos", c => full(c.videos)],
-      ["Country", c => c.country || "Not shown"],
+      ["Country", c => c.country ? countryName(c.country) : "Not shown"],
       ["Joined", c => date(c.joined)],
     ];
-    box.replaceChildren(backBtn(), el("h2", { style: "margin-top:0" }, "Compare channels"),
+    put(box, el("div", { class: "page-head" }, el("div", { class: "grow" }, el("h1", {}, "Compare creators"), el("div", { class: "meta" }, "Shown in the order you picked them."))),
       el("div", { class: "table" }, el("table", {},
         el("thead", {}, el("tr", {}, el("th", {}, ""), ...channels.map(c => el("th", {}, c.title)))),
-        el("tbody", {}, ...rows.map(([label, fn]) => el("tr", {}, el("td", {}, label), ...channels.map(c => el("td", {}, fn(c))))))))); 
-  } catch (e) { box.replaceChildren(backBtn()); message(box, e.message); }
+        el("tbody", {}, ...rows.map(([label, fn]) => el("tr", {}, el("td", {}, label), ...channels.map(c => el("td", {}, fn(c)))))))));
+  } catch (e) { message(box, e.message); }
 }
-
-updateQuota();
 
 /* =========================================================
-   STAGE 2: my channel dashboard (creator login)
+   STAGE 2: my channel dashboard
    ========================================================= */
-const me = { connected: false, oauth: false, channel: null, days: 28 };
-const countryName = (() => { try { const d = new Intl.DisplayNames(["en"], { type: "region" }); return (c) => d.of(c) || c; } catch { return (c) => c; } })();
-
-async function loadMe() {
-  try { const d = await (await fetch("/api/me")).json(); Object.assign(me, { connected: d.connected, oauth: d.oauth_ready, channel: d.channel || null }); }
-  catch { /* app not reachable; quota line shows that */ }
-  renderNav();
-}
-function renderNav() {
-  const nav = $("#nav");
-  if (me.connected) nav.replaceChildren(el("button", { class: "nav-btn solid", onclick: openDash }, "My dashboard"));
-  else if (me.oauth) nav.replaceChildren(el("a", { class: "nav-btn", href: "/auth/login" }, "Connect my channel"));
-  else nav.replaceChildren();
-}
-
-async function apiMe(path) {
-  const r = await fetch(path);
-  const data = await r.json().catch(() => ({}));
-  if (r.status === 401) { me.connected = false; renderNav(); }
-  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
-  return data;
+function change(pct, days) {
+  if (pct == null) return el("div", {}, el("span", { class: "chg flat" }, "New"));
+  const cls = pct > 0 ? "up" : pct < 0 ? "down" : "flat";
+  const sign = pct > 0 ? "▲ " : pct < 0 ? "▼ " : "";
+  return el("div", { title: `Compared with the previous ${days} days` }, el("span", { class: `chg ${cls}` }, `${sign}${Math.abs(pct)}%`));
 }
 
 function bars(items, label, value, right) {
   const max = Math.max(...items.map(value), 0) || 1;
   return items.map(it => el("div", { class: "bar-row" },
-    el("span", {}, label(it)),
+    el("span", { class: "lbl", title: label(it) }, label(it)),
     el("div", { class: "track" }, el("div", { class: "fill", style: `width:${Math.max(2, value(it) / max * 100)}%` })),
     el("span", { class: "pct" }, right(it))));
 }
 
-function lineChart(values, height = 160) {
-  const NS = "http://www.w3.org/2000/svg", W = 600, pad = 6;
-  const max = Math.max(...values, 0) || 1;
-  const pts = values.map((v, i) => [pad + (values.length === 1 ? 0 : i * (W - pad * 2) / (values.length - 1)), height - pad - v / max * (height - pad * 2)]);
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${W} ${height}`); svg.setAttribute("class", "chart"); svg.setAttribute("role", "img");
-  const base = document.createElementNS(NS, "line");
-  Object.entries({ x1: 0, x2: W, y1: height - pad, y2: height - pad, stroke: "#E7E5EE" }).forEach(([k, v]) => base.setAttribute(k, v));
-  const path = document.createElementNS(NS, "polyline");
-  path.setAttribute("points", pts.map(p => p.join(",")).join(" "));
-  Object.entries({ fill: "none", stroke: "#824DF1", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }).forEach(([k, v]) => path.setAttribute(k, v));
-  svg.append(base, path);
-  return svg;
+function svgEl(tag, attrs) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
 }
-const put = (box, ...kids) => box.replaceChildren(...kids.filter(Boolean));
-const section = (title, ...kids) => el("div", {}, el("h2", {}, title), ...kids);
-const pending = (t = "Loading") => el("div", { class: "loading" }, t);
+/* Line chart with grid, labels and hover tooltip. points: [{label, value}] */
+function lineChart(points, { height = 220, format = full, unit = "" } = {}) {
+  const W = 760, L = 44, R = 8, T = 10, B = 26, H = height;
+  const values = points.map(p => p.value);
+  const rawMax = Math.max(...values, 0);
+  const step = niceStep(rawMax / 3 || 1);
+  const max = step * 3;
+  const x = (i) => L + (points.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (points.length - 1));
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img" });
+  for (let g = 0; g <= 3; g++) {
+    const val = step * g, yy = y(val);
+    svg.append(svgEl("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "#EFEDF4" }));
+    const t = svgEl("text", { x: L - 8, y: yy + 4, "text-anchor": "end" }); t.textContent = short(val); svg.append(t);
+  }
+  const idx = [0, Math.floor((points.length - 1) / 2), points.length - 1].filter((v, i, a) => a.indexOf(v) === i);
+  idx.forEach((i, k) => { const t = svgEl("text", { x: x(i), y: H - 6, "text-anchor": k === 0 ? "start" : k === idx.length - 1 ? "end" : "middle" }); t.textContent = points[i].label; svg.append(t); });
+  const line = points.map((p, i) => `${x(i)},${y(Math.max(0, p.value))}`).join(" ");
+  svg.append(svgEl("polygon", { points: `${x(0)},${y(0)} ${line} ${x(points.length - 1)},${y(0)}`, fill: "#824DF1", "fill-opacity": "0.08" }));
+  svg.append(svgEl("polyline", { points: line, fill: "none", stroke: "#824DF1", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  const guide = svgEl("line", { y1: T, y2: H - B, stroke: "#824DF1", "stroke-dasharray": "3 3", opacity: 0 });
+  const dot = svgEl("circle", { r: 4.5, fill: "#fff", stroke: "#824DF1", "stroke-width": 2.5, opacity: 0 });
+  svg.append(guide, dot);
 
-async function openDash() {
-  const box = $("#dash");
+  const tip = el("div", { class: "tip hidden" });
+  const wrap = el("div", { class: "chart-wrap" }, svg, tip);
+  const hit = svgEl("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" });
+  svg.append(hit);
+  const show = (evt) => {
+    const box = svg.getBoundingClientRect();
+    const px = (evt.clientX - box.left) * W / box.width;
+    const i = Math.max(0, Math.min(points.length - 1, Math.round((px - L) / ((W - L - R) / Math.max(1, points.length - 1)))));
+    const cx = x(i), cy = y(Math.max(0, points[i].value));
+    guide.setAttribute("x1", cx); guide.setAttribute("x2", cx); guide.setAttribute("opacity", 0.5);
+    dot.setAttribute("cx", cx); dot.setAttribute("cy", cy); dot.setAttribute("opacity", 1);
+    put(tip, el("b", {}, format(points[i].value) + unit), points[i].tip || points[i].label);
+    tip.style.left = `${cx / W * box.width}px`; tip.style.top = `${cy / H * box.height}px`;
+    tip.classList.remove("hidden");
+  };
+  hit.addEventListener("mousemove", show);
+  hit.addEventListener("touchstart", (e) => show(e.touches[0]), { passive: true });
+  hit.addEventListener("mouseleave", () => { tip.classList.add("hidden"); guide.setAttribute("opacity", 0); dot.setAttribute("opacity", 0); });
+  return wrap;
+}
+function niceStep(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+
+const METRICS = {
+  views: { label: "Views", key: "views", unit: " views" },
+  watch: { label: "Watch hours", key: "watch_hours", unit: " hours" },
+  subs: { label: "Subscribers", key: "net_subscribers", unit: " net subscribers" },
+};
+
+function openDash() {
   page("dash");
+  const box = $("#dash");
+  if (!me.connected) {
+    put(box, el("div", { class: "connect-cta" },
+      el("h1", {}, "See your own channel stats"),
+      el("p", {}, "Connect your YouTube channel to see watch time, who watches, where viewers come from, and how your thumbnails perform. Read-only, and only you can see it."),
+      me.oauth ? el("a", { class: "btn", href: "/auth/login" }, "Connect my channel") : el("p", { class: "note" }, "Creator login is not set up yet. Add the Google login keys to .env.")));
+    return;
+  }
   const c = me.channel || {};
-  const periods = el("div", { class: "periods" }, ...[[7, "7 days"], [28, "28 days"], [90, "90 days"], [365, "1 year"]].map(([d, t]) =>
-    el("button", { "aria-pressed": d === me.days, onclick: () => { me.days = d; openDash(); } }, t)));
+  const days = me.days;
+  const periods = el("div", { class: "seg", role: "group", "aria-label": "Time period" },
+    ...[[7, "7 days"], [28, "28 days"], [90, "90 days"], [365, "1 year"]].map(([d, t]) =>
+      el("button", { "aria-pressed": d === days, onclick: () => { me.days = d; openDash(); } }, t)));
 
-  const overview = el("div", {}, pending());
-  const audience = el("div", {}, pending());
-  const traffic = el("div", {}, pending());
-  const top = el("div", {}, pending());
-  const ctr = el("div", {}, pending("Checking thumbnail report"));
+  const kpis = el("div", { class: "kpis" }, skel(118), skel(118), skel(118), skel(118), skel(118));
+  const chart = el("div", { class: "card" }, skel(250));
+  const audience = el("div", { class: "card" }, el("h2", {}, "Who watches"), skel(220));
+  const traffic = el("div", { class: "card" }, el("h2", {}, "Where viewers come from"), skel(220));
+  const top = el("div", { class: "card" }, el("h2", {}, "Top videos"), skel(260));
+  const ctr = el("div", { class: "card" }, el("h2", {}, "Thumbnail performance"), skel(120));
 
-  box.replaceChildren(
-    backBtn(),
-    el("div", { class: "head" },
+  put(box,
+    el("div", { class: "page-head" },
       c.logo ? el("img", { class: "avatar", src: c.logo, alt: "" }) : el("div", { class: "avatar" }),
-      el("div", { class: "grow" },
-        el("div", { class: "title" }, c.title || "My channel"),
-        el("div", { class: "private" }, "Only you can see this page.")),
-      el("div", { class: "links" },
-        el("button", { class: "link-btn", onclick: logout }, "Log out"))),
-    periods,
-    section("Overview", overview),
-    section("Who watches", audience),
-    section("Where viewers come from", traffic),
-    section("Top videos", top),
-    section("Thumbnail click rate", ctr),
-    el("div", { style: "margin-top:32px" },
-      el("button", { class: "danger-link", onclick: disconnect }, "Disconnect my channel and delete my data")));
+      el("div", { class: "grow" }, el("h1", {}, c.title || "My channel"), el("span", { class: "badge" }, "Connected, private to you")),
+      el("div", { class: "right" }, periods, el("button", { class: "btn ghost", onclick: logout }, "Log out"))),
+    kpis, el("p", { class: "note", style: "margin:8px 0 16px" }, `Last ${days} days. Changes compare with the ${days} days before.`),
+    chart, el("div", { class: "grid" }, audience, traffic), top, ctr,
+    el("div", { class: "danger" },
+      el("span", {}, "Disconnecting removes SofiaPulse's access to your channel and deletes your saved data."),
+      el("button", { onclick: disconnect }, "Disconnect channel")));
 
-  const d = me.days;
-  apiMe(`/api/me/overview?days=${d}`).then(o => put(overview,
-    el("div", { class: "stats" },
-      stat(full(o.views), "Views"),
-      stat(full(o.watch_hours), "Watch time (hours)"),
-      stat(o.avg_view_duration, "Average view duration"),
-      stat(`${o.avg_percent_viewed}%`, "Average watched"),
-      el("div", { class: "stat" }, el("div", { class: "v" }, (o.subscribers_net > 0 ? "+" : "") + full(o.subscribers_net)), el("div", { class: "l" }, "Subscribers"),
-        el("div", { class: "s" }, `${full(o.subscribers_gained)} gained, ${full(o.subscribers_lost)} lost`))),
-    o.daily.length > 1 ? el("div", { class: "card", style: "margin-top:12px" },
-      el("h3", {}, "Daily views"),
-      lineChart(o.daily.map(x => x.views)),
-      el("div", { class: "chart-labels" }, el("span", {}, date(o.daily[0].date)), el("span", {}, date(o.daily.at(-1).date)))) : null
-  )).catch(e => message(overview, e.message));
+  api(`/api/me/overview?days=${days}`).then(o => {
+    put(kpis,
+      kpi("Views", full(o.views), change(o.change.views, days)),
+      kpi("Watch time (hours)", full(o.watch_hours), change(o.change.watch_hours, days)),
+      kpi("Average view duration", o.avg_view_duration, change(o.change.avg_view_seconds, days)),
+      kpi("Average watched", `${o.avg_percent_viewed}%`, change(o.change.avg_percent_viewed, days)),
+      kpi("Subscribers", (o.subscribers_net > 0 ? "+" : "") + full(o.subscribers_net),
+        el("div", { class: "s", style: "margin:0" }, `${full(o.subscribers_gained)} gained, ${full(o.subscribers_lost)} lost`)));
+    const drawChart = () => {
+      const m = METRICS[me.metric];
+      const seg = el("div", { class: "seg" }, ...Object.entries(METRICS).map(([k, v]) =>
+        el("button", { "aria-pressed": k === me.metric, onclick: () => { me.metric = k; drawChart(); } }, v.label)));
+      put(chart, el("div", { class: "card-head" }, el("h2", {}, "Performance over time"), seg),
+        o.daily.length > 1
+          ? lineChart(o.daily.map(d => ({ value: d[m.key], label: dayShort(d.date), tip: date(d.date) })), { unit: m.unit })
+          : loading("Not enough days of data yet."));
+    };
+    drawChart();
+  }).catch(e => { put(kpis); message(chart, e.message); });
 
-  apiMe(`/api/me/audience?days=${d}`).then(a => {
-    if (!a.age.length && !a.gender.length && !a.countries.length) { audience.replaceChildren(el("p", { class: "loading" }, "Not enough views yet to show who watches.")); return; }
-    audience.replaceChildren(el("div", { class: "grid2" },
-      el("div", { class: "card" }, el("h3", {}, "Age"), ...(a.age.length ? bars(a.age, x => x.label, x => x.percent, x => `${x.percent}%`) : [el("p", { class: "note" }, "Not available")])),
-      el("div", { class: "card" }, el("h3", {}, "Gender"), ...(a.gender.length ? bars(a.gender, x => x.label, x => x.percent, x => `${x.percent}%`) : [el("p", { class: "note" }, "Not available")])),
-      el("div", { class: "card" }, el("h3", {}, "Top countries"), ...(a.countries.length ? bars(a.countries, x => countryName(x.code), x => x.views, x => short(x.views)) : [el("p", { class: "note" }, "Not available")]))),
+  api(`/api/me/audience?days=${days}`).then(a => {
+    if (!a.age.length && !a.gender.length && !a.countries.length) { put(audience, el("h2", {}, "Who watches"), loading("Not enough views yet to show who watches.")); return; }
+    const gcols = ["#824DF1", "#C3A8F8", "#E3D6FC"];
+    put(audience, el("h2", {}, "Who watches"),
+      a.gender.length ? [el("div", { class: "sub-title" }, "Gender"),
+        el("div", { class: "split" }, ...a.gender.map(g => el("span", { style: `width:${g.percent}%` }))),
+        el("div", { class: "legend" }, ...a.gender.map((g, i) => el("span", {}, el("i", { style: `background:${gcols[i] || gcols[2]}` }), `${g.label} ${g.percent}%`)))] : null,
+      a.age.length ? [el("div", { class: "sub-title" }, "Age"), ...bars(a.age, x => x.label, x => x.percent, x => `${x.percent}%`)] : null,
+      a.countries.length ? [el("div", { class: "sub-title" }, "Top countries"), ...bars(a.countries.slice(0, 6), x => countryName(x.code), x => x.views, x => short(x.views))] : null,
       el("p", { class: "note" }, a.note));
-  }).catch(e => message(audience, e.message));
+  }).catch(e => { put(audience, el("h2", {}, "Who watches")); audience.append(el("div", { class: "msg error" }, e.message)); });
 
-  apiMe(`/api/me/traffic?days=${d}`).then(t => traffic.replaceChildren(
-    t.sources.length ? el("div", { class: "card" }, ...bars(t.sources, x => x.label, x => x.views, x => `${x.percent}%`))
-      : el("p", { class: "loading" }, "No views in this period.")
-  )).catch(e => message(traffic, e.message));
+  api(`/api/me/traffic?days=${days}`).then(t => put(traffic, el("h2", {}, "Where viewers come from"),
+    t.sources.length ? bars(t.sources.slice(0, 8), x => x.label, x => x.views, x => `${x.percent}%`) : loading("No views in this period.")))
+    .catch(e => { put(traffic, el("h2", {}, "Where viewers come from")); traffic.append(el("div", { class: "msg error" }, e.message)); });
 
-  apiMe(`/api/me/top-videos?days=${d}`).then(t => top.replaceChildren(
-    ...(t.videos.length ? t.videos.map(myVideoCard) : [el("p", { class: "loading" }, "No views in this period.")])
-  )).catch(e => message(top, e.message));
+  api(`/api/me/top-videos?days=${days}`).then(t => put(top, el("h2", {}, `Top videos in the last ${days} days`),
+    t.videos.length ? el("div", { class: "vlist" }, ...t.videos.map(myVideoRow)) : loading("No views in this period.")))
+    .catch(e => { put(top, el("h2", {}, "Top videos")); top.append(el("div", { class: "msg error" }, e.message)); });
 
-  apiMe(`/api/me/ctr`).then(r => {
-    if (!r.ready) { ctr.replaceChildren(el("div", { class: "msg info", style: "margin:0;text-align:left" }, r.message)); return; }
-    put(ctr,
-      el("div", { class: "stats" },
-        stat(full(r.impressions), "Thumbnail impressions"),
-        stat(r.ctr_percent == null ? "Not shown" : `${r.ctr_percent}%`, "Click rate")),
-      r.videos.length ? el("div", { class: "card", style: "margin-top:12px" }, el("h3", {}, "By video"),
-        ...bars(r.videos, x => x.title, x => x.impressions, x => `${x.ctr_percent}%`)) : null,
+  api(`/api/me/ctr`).then(r => {
+    if (!r.ready) { put(ctr, el("h2", {}, "Thumbnail performance"), el("div", { class: "msg info", style: "margin:0;max-width:none;text-align:left" }, r.message)); return; }
+    put(ctr, el("h2", {}, "Thumbnail performance"),
+      el("div", { class: "kpis" },
+        kpi("Thumbnail impressions", full(r.impressions)),
+        kpi("Click rate", r.ctr_percent == null ? "Not shown" : `${r.ctr_percent}%`)),
+      r.videos.length ? [el("div", { class: "sub-title", style: "margin-top:20px" }, "Click rate by video"),
+        ...bars(r.videos, x => x.title, x => x.ctr_percent, x => `${x.ctr_percent}%`)] : null,
       el("p", { class: "note" }, `Based on the last ${r.days === 1 ? "day" : r.days + " days"} of reports (${r.period}). YouTube updates this once a day.`));
-  }).catch(e => message(ctr, e.message));
+  }).catch(e => { put(ctr, el("h2", {}, "Thumbnail performance")); ctr.append(el("div", { class: "msg error" }, e.message)); });
 }
 
-function myVideoCard(v) {
-  const holder = el("div", { class: "hidden", style: "margin-top:12px" });
-  const toggle = el("button", { class: "show-comments" }, "Show where viewers stop watching");
+function myVideoRow(v, i) {
+  const holder = el("div", { class: "retention hidden" });
+  const toggle = el("button", { class: "text-btn" }, "Where viewers stop watching");
   toggle.addEventListener("click", async () => {
     const open = holder.classList.toggle("hidden") === false;
-    toggle.textContent = open ? "Hide" : "Show where viewers stop watching";
+    toggle.textContent = open ? "Hide chart" : "Where viewers stop watching";
     if (!open || holder.dataset.done) return;
-    holder.replaceChildren(pending());
+    put(holder, skel(160));
     try {
-      const r = await apiMe(`/api/me/retention/${v.id}`);
+      const r = await api(`/api/me/retention/${v.id}`);
       holder.dataset.done = "1";
-      if (!r.points.length) { holder.replaceChildren(el("p", { class: "note" }, "Not enough views yet for this chart.")); return; }
-      holder.replaceChildren(lineChart(r.points.map(p => p.watching), 120),
-        el("div", { class: "chart-labels" }, el("span", {}, "Start"), el("span", {}, "Middle"), el("span", {}, "End")),
-        el("p", { class: "note" }, "Higher line means more viewers still watching at that point."));
+      if (!r.points.length) { put(holder, el("p", { class: "note" }, "Not enough views yet for this chart.")); return; }
+      put(holder, lineChart(r.points.map(p => ({ value: p.watching, label: `${p.at}%`, tip: `${p.at}% into the video` })),
+          { height: 180, format: (n) => Number(n).toFixed(0), unit: "% still watching" }),
+        el("p", { class: "note" }, "Shows what share of viewers are still watching at each point of the video."));
     } catch (e) { message(holder, e.message); }
   });
-  return el("div", { class: "video" },
-    el("div", { class: "row" },
-      v.thumbnail ? el("img", { src: v.thumbnail, alt: "", loading: "lazy" }) : null,
+  return el("div", {},
+    el("div", { class: "vrow" },
+      el("span", { class: "rank" }, i + 1),
+      v.thumbnail ? el("img", { src: v.thumbnail, alt: "", loading: "lazy" }) : el("div", { class: "avatar", style: "width:120px;height:auto;aspect-ratio:16/9;border-radius:8px" }),
       el("div", { style: "min-width:0" },
         el("a", { href: v.url, target: "_blank", rel: "noopener" }, v.title),
         el("div", { class: "nums" },
-          el("span", {}, el("b", {}, short(v.views)), " views"),
+          el("span", {}, el("b", {}, full(v.views)), " views"),
           el("span", {}, el("b", {}, full(v.watch_hours)), " watch hours"),
           el("span", {}, el("b", {}, v.avg_view_duration), " average view"),
           el("span", {}, el("b", {}, `${v.avg_percent_viewed}%`), " watched")),
@@ -565,13 +689,13 @@ async function logout() {
   Object.assign(me, { connected: false, channel: null }); renderNav(); page("home");
 }
 async function disconnect() {
-  if (!confirm("This removes this app's access to your YouTube channel and deletes your saved connection. Continue?")) return;
+  if (!confirm("This removes SofiaPulse's access to your YouTube channel and deletes your saved data. Continue?")) return;
   await fetch("/auth/disconnect", { method: "POST" });
   Object.assign(me, { connected: false, channel: null }); renderNav(); page("home");
   message($("#msg"), "Your channel is disconnected and your data is deleted.", "info");
 }
 
-/* Result of coming back from Google login */
+/* ---------- start ---------- */
 const CONNECT_MESSAGES = {
   cancelled: "Connection cancelled. You can try again any time.",
   failed: "Connection failed. Please try again.",
@@ -581,6 +705,7 @@ const CONNECT_MESSAGES = {
   nochannel: "This Google account has no YouTube channel. Pick the account that owns your channel.",
 };
 (async () => {
+  updateQuota();
   const result = new URLSearchParams(location.search).get("connect");
   if (result) history.replaceState(null, "", "/");
   await loadMe();
