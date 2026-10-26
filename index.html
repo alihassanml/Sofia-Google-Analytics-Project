@@ -103,9 +103,37 @@
   .bar .txt { flex: 1; font-size: 14px; }
   .bar .clear { border: 0; background: none; color: var(--muted); font-size: 14px; }
 
+
+  /* Top nav */
+  .nav { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; min-height: 40px; }
+  .nav-btn { border: 1px solid var(--accent); background: #fff; color: var(--accent); font-weight: 600; border-radius: 10px; padding: 8px 14px; font-size: 14px; text-decoration: none; }
+  .nav-btn:hover { background: var(--accent-soft); }
+  .nav-btn.solid { background: var(--accent); color: #fff; }
+  .nav-btn.solid:hover { background: var(--accent-hover); }
+
+  /* Dashboard */
+  .private { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .periods { display: flex; gap: 6px; flex-wrap: wrap; margin: 24px 0 4px; }
+  .periods button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+  .periods button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .stat .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .card h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+  .bar-row { display: grid; grid-template-columns: 110px 1fr 56px; gap: 10px; align-items: center; font-size: 13px; margin-bottom: 8px; }
+  .bar-row:last-child { margin-bottom: 0; }
+  .track { height: 8px; background: var(--soft); border-radius: 999px; overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .bar-row .pct { text-align: right; color: var(--muted); }
+  .chart { width: 100%; height: auto; display: block; }
+  .chart-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .note { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+  .danger-link { border: 0; background: none; color: var(--danger); font-size: 13px; font-weight: 500; padding: 0; }
+
   footer { margin-top: 48px; font-size: 12px; color: var(--muted); text-align: center; }
 
   @media (max-width: 560px) {
+    .bar-row { grid-template-columns: 84px 1fr 48px; }
     .search { flex-direction: column; }
     .video img { width: 96px; }
     h1 { font-size: 24px; }
@@ -114,6 +142,7 @@
 </head>
 <body>
 <div class="wrap">
+  <nav class="nav" id="nav"></nav>
 
   <!-- HOME -->
   <section id="home">
@@ -142,7 +171,10 @@
   <!-- COMPARE -->
   <section id="compare" class="hidden"></section>
 
-  <footer>Data from YouTube. Nothing is saved after the app closes.</footer>
+  <!-- MY DASHBOARD (Stage 2) -->
+  <section id="dash" class="hidden"></section>
+
+  <footer>Data from YouTube. Public lookups are not saved. Your dashboard is private to you.</footer>
 </div>
 
 <div class="bar hidden" id="bar">
@@ -191,7 +223,7 @@ function message(box, text, kind = "error") {
   box.replaceChildren(text ? el("div", { class: `msg ${kind}` }, text) : "");
 }
 function page(name) {
-  for (const p of ["home", "channel", "compare"]) $("#" + p).classList.toggle("hidden", p !== name);
+  for (const p of ["home", "channel", "compare", "dash"]) $("#" + p).classList.toggle("hidden", p !== name);
   window.scrollTo(0, 0);
 }
 const backBtn = () => el("button", { class: "back", onclick: () => page("home") }, "← Back");
@@ -368,6 +400,193 @@ async function openCompare() {
 }
 
 updateQuota();
+
+/* =========================================================
+   STAGE 2: my channel dashboard (creator login)
+   ========================================================= */
+const me = { connected: false, oauth: false, channel: null, days: 28 };
+const countryName = (() => { try { const d = new Intl.DisplayNames(["en"], { type: "region" }); return (c) => d.of(c) || c; } catch { return (c) => c; } })();
+
+async function loadMe() {
+  try { const d = await (await fetch("/api/me")).json(); Object.assign(me, { connected: d.connected, oauth: d.oauth_ready, channel: d.channel || null }); }
+  catch { /* app not reachable; quota line shows that */ }
+  renderNav();
+}
+function renderNav() {
+  const nav = $("#nav");
+  if (me.connected) nav.replaceChildren(el("button", { class: "nav-btn solid", onclick: openDash }, "My dashboard"));
+  else if (me.oauth) nav.replaceChildren(el("a", { class: "nav-btn", href: "/auth/login" }, "Connect my channel"));
+  else nav.replaceChildren();
+}
+
+async function apiMe(path) {
+  const r = await fetch(path);
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { me.connected = false; renderNav(); }
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
+  return data;
+}
+
+function bars(items, label, value, right) {
+  const max = Math.max(...items.map(value), 0) || 1;
+  return items.map(it => el("div", { class: "bar-row" },
+    el("span", {}, label(it)),
+    el("div", { class: "track" }, el("div", { class: "fill", style: `width:${Math.max(2, value(it) / max * 100)}%` })),
+    el("span", { class: "pct" }, right(it))));
+}
+
+function lineChart(values, height = 160) {
+  const NS = "http://www.w3.org/2000/svg", W = 600, pad = 6;
+  const max = Math.max(...values, 0) || 1;
+  const pts = values.map((v, i) => [pad + (values.length === 1 ? 0 : i * (W - pad * 2) / (values.length - 1)), height - pad - v / max * (height - pad * 2)]);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${height}`); svg.setAttribute("class", "chart"); svg.setAttribute("role", "img");
+  const base = document.createElementNS(NS, "line");
+  Object.entries({ x1: 0, x2: W, y1: height - pad, y2: height - pad, stroke: "#E7E5EE" }).forEach(([k, v]) => base.setAttribute(k, v));
+  const path = document.createElementNS(NS, "polyline");
+  path.setAttribute("points", pts.map(p => p.join(",")).join(" "));
+  Object.entries({ fill: "none", stroke: "#824DF1", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }).forEach(([k, v]) => path.setAttribute(k, v));
+  svg.append(base, path);
+  return svg;
+}
+const put = (box, ...kids) => box.replaceChildren(...kids.filter(Boolean));
+const section = (title, ...kids) => el("div", {}, el("h2", {}, title), ...kids);
+const pending = (t = "Loading") => el("div", { class: "loading" }, t);
+
+async function openDash() {
+  const box = $("#dash");
+  page("dash");
+  const c = me.channel || {};
+  const periods = el("div", { class: "periods" }, ...[[7, "7 days"], [28, "28 days"], [90, "90 days"], [365, "1 year"]].map(([d, t]) =>
+    el("button", { "aria-pressed": d === me.days, onclick: () => { me.days = d; openDash(); } }, t)));
+
+  const overview = el("div", {}, pending());
+  const audience = el("div", {}, pending());
+  const traffic = el("div", {}, pending());
+  const top = el("div", {}, pending());
+  const ctr = el("div", {}, pending("Checking thumbnail report"));
+
+  box.replaceChildren(
+    backBtn(),
+    el("div", { class: "head" },
+      c.logo ? el("img", { class: "avatar", src: c.logo, alt: "" }) : el("div", { class: "avatar" }),
+      el("div", { class: "grow" },
+        el("div", { class: "title" }, c.title || "My channel"),
+        el("div", { class: "private" }, "Only you can see this page.")),
+      el("div", { class: "links" },
+        el("button", { class: "link-btn", onclick: logout }, "Log out"))),
+    periods,
+    section("Overview", overview),
+    section("Who watches", audience),
+    section("Where viewers come from", traffic),
+    section("Top videos", top),
+    section("Thumbnail click rate", ctr),
+    el("div", { style: "margin-top:32px" },
+      el("button", { class: "danger-link", onclick: disconnect }, "Disconnect my channel and delete my data")));
+
+  const d = me.days;
+  apiMe(`/api/me/overview?days=${d}`).then(o => put(overview,
+    el("div", { class: "stats" },
+      stat(full(o.views), "Views"),
+      stat(full(o.watch_hours), "Watch time (hours)"),
+      stat(o.avg_view_duration, "Average view duration"),
+      stat(`${o.avg_percent_viewed}%`, "Average watched"),
+      el("div", { class: "stat" }, el("div", { class: "v" }, (o.subscribers_net > 0 ? "+" : "") + full(o.subscribers_net)), el("div", { class: "l" }, "Subscribers"),
+        el("div", { class: "s" }, `${full(o.subscribers_gained)} gained, ${full(o.subscribers_lost)} lost`))),
+    o.daily.length > 1 ? el("div", { class: "card", style: "margin-top:12px" },
+      el("h3", {}, "Daily views"),
+      lineChart(o.daily.map(x => x.views)),
+      el("div", { class: "chart-labels" }, el("span", {}, date(o.daily[0].date)), el("span", {}, date(o.daily.at(-1).date)))) : null
+  )).catch(e => message(overview, e.message));
+
+  apiMe(`/api/me/audience?days=${d}`).then(a => {
+    if (!a.age.length && !a.gender.length && !a.countries.length) { audience.replaceChildren(el("p", { class: "loading" }, "Not enough views yet to show who watches.")); return; }
+    audience.replaceChildren(el("div", { class: "grid2" },
+      el("div", { class: "card" }, el("h3", {}, "Age"), ...(a.age.length ? bars(a.age, x => x.label, x => x.percent, x => `${x.percent}%`) : [el("p", { class: "note" }, "Not available")])),
+      el("div", { class: "card" }, el("h3", {}, "Gender"), ...(a.gender.length ? bars(a.gender, x => x.label, x => x.percent, x => `${x.percent}%`) : [el("p", { class: "note" }, "Not available")])),
+      el("div", { class: "card" }, el("h3", {}, "Top countries"), ...(a.countries.length ? bars(a.countries, x => countryName(x.code), x => x.views, x => short(x.views)) : [el("p", { class: "note" }, "Not available")]))),
+      el("p", { class: "note" }, a.note));
+  }).catch(e => message(audience, e.message));
+
+  apiMe(`/api/me/traffic?days=${d}`).then(t => traffic.replaceChildren(
+    t.sources.length ? el("div", { class: "card" }, ...bars(t.sources, x => x.label, x => x.views, x => `${x.percent}%`))
+      : el("p", { class: "loading" }, "No views in this period.")
+  )).catch(e => message(traffic, e.message));
+
+  apiMe(`/api/me/top-videos?days=${d}`).then(t => top.replaceChildren(
+    ...(t.videos.length ? t.videos.map(myVideoCard) : [el("p", { class: "loading" }, "No views in this period.")])
+  )).catch(e => message(top, e.message));
+
+  apiMe(`/api/me/ctr`).then(r => {
+    if (!r.ready) { ctr.replaceChildren(el("div", { class: "msg info", style: "margin:0;text-align:left" }, r.message)); return; }
+    put(ctr,
+      el("div", { class: "stats" },
+        stat(full(r.impressions), "Thumbnail impressions"),
+        stat(r.ctr_percent == null ? "Not shown" : `${r.ctr_percent}%`, "Click rate")),
+      r.videos.length ? el("div", { class: "card", style: "margin-top:12px" }, el("h3", {}, "By video"),
+        ...bars(r.videos, x => x.title, x => x.impressions, x => `${x.ctr_percent}%`)) : null,
+      el("p", { class: "note" }, `Based on the last ${r.days === 1 ? "day" : r.days + " days"} of reports (${r.period}). YouTube updates this once a day.`));
+  }).catch(e => message(ctr, e.message));
+}
+
+function myVideoCard(v) {
+  const holder = el("div", { class: "hidden", style: "margin-top:12px" });
+  const toggle = el("button", { class: "show-comments" }, "Show where viewers stop watching");
+  toggle.addEventListener("click", async () => {
+    const open = holder.classList.toggle("hidden") === false;
+    toggle.textContent = open ? "Hide" : "Show where viewers stop watching";
+    if (!open || holder.dataset.done) return;
+    holder.replaceChildren(pending());
+    try {
+      const r = await apiMe(`/api/me/retention/${v.id}`);
+      holder.dataset.done = "1";
+      if (!r.points.length) { holder.replaceChildren(el("p", { class: "note" }, "Not enough views yet for this chart.")); return; }
+      holder.replaceChildren(lineChart(r.points.map(p => p.watching), 120),
+        el("div", { class: "chart-labels" }, el("span", {}, "Start"), el("span", {}, "Middle"), el("span", {}, "End")),
+        el("p", { class: "note" }, "Higher line means more viewers still watching at that point."));
+    } catch (e) { message(holder, e.message); }
+  });
+  return el("div", { class: "video" },
+    el("div", { class: "row" },
+      v.thumbnail ? el("img", { src: v.thumbnail, alt: "", loading: "lazy" }) : null,
+      el("div", { style: "min-width:0" },
+        el("a", { href: v.url, target: "_blank", rel: "noopener" }, v.title),
+        el("div", { class: "nums" },
+          el("span", {}, el("b", {}, short(v.views)), " views"),
+          el("span", {}, el("b", {}, full(v.watch_hours)), " watch hours"),
+          el("span", {}, el("b", {}, v.avg_view_duration), " average view"),
+          el("span", {}, el("b", {}, `${v.avg_percent_viewed}%`), " watched")),
+        toggle)),
+    holder);
+}
+
+async function logout() {
+  await fetch("/auth/logout", { method: "POST" });
+  Object.assign(me, { connected: false, channel: null }); renderNav(); page("home");
+}
+async function disconnect() {
+  if (!confirm("This removes this app's access to your YouTube channel and deletes your saved connection. Continue?")) return;
+  await fetch("/auth/disconnect", { method: "POST" });
+  Object.assign(me, { connected: false, channel: null }); renderNav(); page("home");
+  message($("#msg"), "Your channel is disconnected and your data is deleted.", "info");
+}
+
+/* Result of coming back from Google login */
+const CONNECT_MESSAGES = {
+  cancelled: "Connection cancelled. You can try again any time.",
+  failed: "Connection failed. Please try again.",
+  address: "Please open the app at http://localhost:8000 (not 127.0.0.1) and connect again.",
+  keys: "Google rejected the login keys. Check GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and OAUTH_REDIRECT_URI in .env.",
+  noscope: "Please tick every permission box on the Google screen so we can read your channel stats.",
+  nochannel: "This Google account has no YouTube channel. Pick the account that owns your channel.",
+};
+(async () => {
+  const result = new URLSearchParams(location.search).get("connect");
+  if (result) history.replaceState(null, "", "/");
+  await loadMe();
+  if (result === "ok" && me.connected) openDash();
+  else if (CONNECT_MESSAGES[result]) message($("#msg"), CONNECT_MESSAGES[result], result === "cancelled" ? "info" : "error");
+})();
 </script>
 </body>
 </html>

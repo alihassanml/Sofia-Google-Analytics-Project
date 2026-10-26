@@ -1,61 +1,77 @@
-# Creator Lookup: Stage 1 (Public Creator Data)
+# YouTube Creator Intelligence Platform: Stage 1 + Stage 2
 
-A simple web app to look up any public YouTube creator, built with **FastAPI** and the **YouTube Data API v3**.
-This is **Stage 1** of the YouTube Creator Intelligence platform that will later connect to **Sofia Loop**.
+One FastAPI app with two parts:
+
+- **Stage 1: Public creator lookup.** Anyone can search creators or open any public channel.
+- **Stage 2: Creator dashboard.** A creator clicks **Connect my channel**, logs in with Google, and sees their private YouTube stats.
+
+Later this connects to **Sofia Loop**.
 
 ---
 
 ## The 3-stage plan
 
-| Stage | What it does | API | Google approval |
+| Stage | What it does | APIs | Google approval |
 |---|---|---|---|
-| **1 · Public creator data (this project)** | Look up any public channel | YouTube Data API v3 | **Not needed** |
-| 2 · Creator connected analytics | Creator logs in, sees private stats | YouTube Analytics & Reporting API | OAuth app review |
+| 1 · Public creator data | Look up any public channel | YouTube Data API v3 | Not needed |
+| **2 · Creator connected analytics (this update)** | Creator logs in, sees private stats | YouTube Analytics API + YouTube Reporting API | OAuth app review (3–5 business days) |
 | 3 · Advanced creator intelligence | Find creators by audience, trends, sentiment | Google Ads Creator Insights + Audience Insights | Allowlist via Google rep |
 
 ---
 
-## What Stage 1 does
+## Stage 1 features (unchanged)
 
-| Feature | What you see | YouTube API used |
+| Feature | API |
+|---|---|
+| One search box: type a topic or paste a YouTube link | `search.list`, `channels.list` |
+| Channel profile + stats | `channels.list` |
+| Latest 12 videos + averages | `playlistItems.list`, `videos.list` |
+| Comments per video | `commentThreads.list` |
+| Compare 2–5 channels | `channels.list` |
+
+## Stage 2 features (new)
+
+| Feature | What the creator sees | API |
 |---|---|---|
-| **Open a channel** | Paste a channel link, `@handle`, channel ID, or video link | `channels.list` (`videos.list` for video links) |
-| **Channel profile** | Name, logo, handle, description, country, join date | `channels.list` → `snippet` |
-| **Channel stats** | Subscribers, total views, video count | `channels.list` → `statistics` |
-| **Latest videos** | 12 newest uploads with views, likes, comments, length | `playlistItems.list` + `videos.list` |
-| **Simple averages** | Average views, likes, comments, length of latest videos | Calculated from the data above |
-| **Comments** | Top 20 comments on any video | `commentThreads.list` |
-| **Search creators** | Find channels by topic or name, sort by relevance / views / videos | `search.list` + `channels.list` |
-| **Compare channels** | 2 to 5 channels side by side (raw numbers) | `channels.list` |
-| **Daily search counter** | Shows searches left today | Tracked by the app |
+| **Connect my channel** | Google login, read-only permission | Google OAuth 2.0 |
+| **Overview** | Views, watch hours, average view duration, average % watched, subscribers gained / lost / net | Analytics API |
+| **Daily views chart** | Views per day for the chosen period | Analytics API (`day`) |
+| **Who watches** | Age groups, gender, top 10 countries | Analytics API (`ageGroup`, `gender`, `country`) |
+| **Where viewers come from** | YouTube search, suggested videos, external sites, etc. | Analytics API (`insightTrafficSourceType`) |
+| **Top videos** | Top 10 videos by views with watch hours and % watched | Analytics API (`video`) |
+| **Where viewers stop watching** | Retention curve for any top video | Analytics API (`elapsedVideoTimeRatio`) |
+| **Thumbnail click rate** | Impressions + CTR, overall and per video | Reporting API (`channel_reach_basic_a1`) |
+| **Period buttons** | 7 days, 28 days, 90 days, 1 year | — |
+| **Log out / Disconnect** | Disconnect revokes Google access and deletes saved data | Google revoke endpoint |
 
-### Built-in rules (to stay within YouTube policy)
+### Important YouTube behaviour
 
-- **No database.** Data is kept in memory for 1 hour only to save quota, and cleared on restart, so nothing is stored for 30+ days.
-- **Only YouTube's own numbers** plus simple maths (averages, totals). No custom scores, no guessing of audience age/gender/interests, no rankings.
-- **Compare** shows numbers side by side in the order you add them, no winner or ranking.
-- Every channel and video links back to YouTube.
-- Hidden subscriber counts, hidden likes, and turned-off comments are shown as *Hidden* / *Off*, never estimated.
+- **Thumbnail click rate takes about 2 days the first time.** The Reporting API only starts making reports after the app asks for them; the first report is ready about 2 days later, then updates daily. The dashboard shows a "preparing" message until then.
+- **Age and gender** come only from signed-in viewers, and YouTube hides them on channels with too few views.
+- **Recent days** may show lower numbers because YouTube Analytics updates with a short delay.
+- **Check CTR once against YouTube Studio** after the first reports arrive, to confirm the numbers match.
 
-### Known limits (from YouTube, not this app)
+### Privacy and security (built in)
 
-- **100 searches per day** by default. Opening channels by link or `@handle` does **not** use searches.
-- **Subscriber counts are rounded** by YouTube (to 3 significant figures).
-- **Country** appears only if the creator set it on their channel.
-- **No audience demographics, watch time, or revenue** for other people's channels. That needs Stage 2 (creator login) or Stage 3 (Google approval).
+- Dashboard data is shown **only to the creator who logged in**.
+- The app saves **only**: channel ID, channel name, logo, and the Google refresh token (**encrypted**).
+- Analytics are **fetched live** and kept in memory for 15 minutes; nothing analytic is written to disk.
+- **Disconnect** revokes the Google token and deletes the creator's row.
+- Read-only permissions: the app can never upload, edit, or delete anything on the channel.
 
 ---
 
 ## Project files
 
 ```
-stage1/
-├── app.py               # FastAPI backend (all API routes)
-├── index.html           # Frontend (served at http://127.0.0.1:8000)
-├── .env                 # Your API key goes here
+stage2/
+├── app.py               # FastAPI backend (Stage 1 + Stage 2)
+├── index.html           # Frontend
+├── .env                 # Your keys go here
 ├── requirements.txt     # Python packages
-├── listrequirement.md   # Which API you need + how to get the key
-└── README.md            # This file
+├── listrequirement.md   # Which APIs you need + exact steps to get each key
+├── README.md            # This file
+└── creators.db          # Created automatically on first run (connected creators)
 ```
 
 > `.env` starts with a dot, so some computers hide it. Turn on "show hidden files" if you can't see it.
@@ -64,16 +80,20 @@ stage1/
 
 ## How to run
 
-**1. Get your API key**: follow `listrequirement.md` (about 5 minutes).
+**1. Get your keys.** Follow `listrequirement.md`.
 
-**2. Paste the key into `.env`:**
+**2. Fill in `.env`:**
 ```
-YOUTUBE_API_KEY=AIza...your key...
+YOUTUBE_API_KEY=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+OAUTH_REDIRECT_URI=http://localhost:8000/auth/callback
+APP_SECRET=...
 ```
 
-**3. Install packages** (Python 3.10+):
+**3. Install** (Python 3.10+):
 ```bash
-cd stage1
+cd stage2
 python -m venv venv
 # Windows:
 venv\Scripts\activate
@@ -83,55 +103,75 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-**4. Start the app:**
+**4. Start:**
 ```bash
-uvicorn app:app --reload
+uvicorn app:app --reload --port 8000
 ```
 
-**5. Open** http://127.0.0.1:8000 in your browser.
+**5. Open http://localhost:8000**
 
-API docs (auto-generated by FastAPI): http://127.0.0.1:8000/docs
+> Use **localhost**, not 127.0.0.1. The login cookie and Google redirect must use the same address.
+
+**6. Test login:** click **Connect my channel**, pick a Google account that you added as a **test user** and that owns a YouTube channel, tick both permission boxes.
 
 ---
 
-## API routes (for Sofia Loop integration later)
+## API routes
 
-| Method | Route | What it returns | Quota cost |
-|---|---|---|---|
-| GET | `/api/status` | Key set? Searches used/left today | 0 |
-| GET | `/api/search?q=fitness&max_results=10&order=relevance` | List of channels with stats | 1 search + 1 unit |
-| GET | `/api/channel?q=@handle` | One channel (accepts link, @handle, ID, video link) | 1 unit |
-| GET | `/api/channel/{channel_id}/videos?max_results=12` | Latest videos + averages | 3 units |
-| GET | `/api/video/{video_id}/comments?max_results=20&order=relevance` | Top-level comments | 1 unit |
-| GET | `/api/compare?ids=UC...,UC...` | 2 to 5 channels side by side | 1 unit |
+### Stage 1 (public)
+| Method | Route | Returns |
+|---|---|---|
+| GET | `/api/status` | Keys set? Searches left today |
+| GET | `/api/search?q=fitness` | Channels with stats |
+| GET | `/api/channel?q=@handle` | One channel (link, @handle, ID, video link) |
+| GET | `/api/channel/{channel_id}/videos` | Latest videos + averages |
+| GET | `/api/video/{video_id}/comments` | Comments |
+| GET | `/api/compare?ids=UC...,UC...` | 2–5 channels side by side |
 
-All routes return JSON. Errors return `{"detail": "plain English message"}`.
+### Stage 2 (logged-in creator only)
+| Method | Route | Returns |
+|---|---|---|
+| GET | `/auth/login` | Sends the creator to Google login |
+| GET | `/auth/callback` | Google sends the creator back here |
+| POST | `/auth/logout` | Ends the session (stays connected) |
+| POST | `/auth/disconnect` | Revokes access + deletes saved data |
+| GET | `/api/me` | Connected? Channel name + logo |
+| GET | `/api/me/overview?days=28` | Totals + daily views |
+| GET | `/api/me/audience?days=28` | Age, gender, top countries |
+| GET | `/api/me/traffic?days=28` | Traffic sources |
+| GET | `/api/me/top-videos?days=28` | Top 10 videos |
+| GET | `/api/me/retention/{video_id}` | Retention curve |
+| GET | `/api/me/ctr` | Thumbnail impressions + click rate |
+
+`days` can be 7 to 365. Interactive docs: http://localhost:8000/docs
 
 ---
 
 ## Troubleshooting
 
-| Message | Fix |
+| Problem | Fix |
 |---|---|
-| *API key missing* | Paste your key in `.env`, then restart the app |
-| *The API key in .env is not valid* | Copy the key again from Google Cloud → Credentials |
-| *YouTube Data API v3 is not enabled* | Google Cloud → APIs & Services → Library → enable it |
-| *You reached 100 searches today* | Open channels by link/@handle instead, or wait until midnight Pacific Time |
-| *Daily YouTube quota is used up* | Wait until midnight Pacific Time, or request a quota extension |
-| *Comments are turned off* | The creator disabled comments on that video |
+| No **Connect my channel** button | Fill `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_SECRET` in `.env`, restart |
+| Google says **redirect_uri_mismatch** | The redirect URI in Google Cloud must match `OAUTH_REDIRECT_URI` exactly |
+| Google says **access blocked / not a test user** | Add that Gmail under **Audience → Test users** |
+| "Please tick every permission box" | Connect again and tick both boxes |
+| "This Google account has no YouTube channel" | Choose the account (or Brand Account) that owns the channel |
+| "Your connection expired" | Normal in Testing mode after 7 days; connect again |
+| "A required API is not enabled" | Enable YouTube Analytics API and YouTube Reporting API |
+| Thumbnail section says "preparing" | Normal for the first ~2 days |
 
 ---
 
-## Before going live (public launch checklist)
+## Before going live
 
-- [ ] Add a **Privacy Policy** page (what data you collect, how users can delete it)
-- [ ] Link to the **YouTube Terms of Service** and **Google Privacy Policy** from your app
-- [ ] Restrict the API key to **YouTube Data API v3** only
-- [ ] If you need more than 100 searches/day: apply for **quota extension** (Google reviews your app)
-- [ ] Keep the "no storage over 30 days" rule if a database is added later
+- [ ] Deploy on an **HTTPS domain** and add `https://yourdomain.com/auth/callback` in Google Cloud and `.env`
+- [ ] Add **homepage** + **privacy policy** pages
+- [ ] Submit **OAuth verification** (see `listrequirement.md`)
+- [ ] Back up `creators.db` and keep `APP_SECRET` safe
+- [ ] For many creators, move from SQLite to PostgreSQL
 
 ---
 
-## Next: Stage 2
+## Next: Stage 3
 
-Add **"Log in with YouTube"** (Google OAuth) so creators can connect their own channel and see watch time, audience age/gender/country, traffic sources, and subscriber growth. This needs **Google OAuth app verification** (sensitive scopes).
+Google Ads **Creator Insights** + **Audience Insights**: find creators by audience, see any channel's audience without login, trends and brand sentiment. Needs the allowlist through the client's Google representative.
