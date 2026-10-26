@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creator Lookup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1C1B22;
+    --muted: #6B6A75;
+    --line: #E7E5EE;
+    --soft: #F8F7FB;
+    --accent: #824DF1;
+    --accent-hover: #6F3BDE;
+    --accent-soft: #F3EEFE;
+    --danger: #C0362C;
+    --danger-soft: #FDEEEC;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #FFFFFF; color: var(--ink); font: 15px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 110px; }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hidden { display: none !important; }
+
+  /* Search area */
+  .top { text-align: center; margin-bottom: 28px; }
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .search { display: flex; gap: 8px; max-width: 640px; margin: 0 auto; }
+  .search input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
+  .search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .btn { border: 0; background: var(--accent); color: #fff; font-weight: 600; border-radius: 12px; padding: 14px 22px; }
+  .btn:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .examples { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .examples button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+  .examples button:hover { border-color: var(--accent); color: var(--accent); }
+  .quota { font-size: 13px; color: var(--muted); margin-top: 14px; }
+  .quota.warn { color: var(--danger); }
+
+  .msg { max-width: 640px; margin: 16px auto; padding: 12px 16px; border-radius: 10px; font-size: 14px; text-align: center; }
+  .msg.error { background: var(--danger-soft); color: var(--danger); }
+  .msg.info { background: var(--accent-soft); }
+  .loading { text-align: center; color: var(--muted); padding: 24px 0; }
+
+  /* Result rows: whole row is tappable */
+  .results { display: flex; flex-direction: column; gap: 10px; }
+  .item { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; }
+  .item:hover { border-color: var(--accent); }
+  .item .open { flex: 1; display: flex; align-items: center; gap: 14px; background: none; border: 0; text-align: left; padding: 0; color: inherit; min-width: 0; }
+  .avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: var(--soft); flex: none; }
+  .name { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--muted); }
+  .add { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 500; flex: none; }
+  .add:hover { border-color: var(--accent); color: var(--accent); }
+  .add.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  /* Channel page */
+  .back { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0; margin-bottom: 20px; }
+  .head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .head .avatar { width: 76px; height: 76px; }
+  .head .title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .head .grow { flex: 1; min-width: 200px; }
+  .links { display: flex; gap: 8px; }
+  .link-btn { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 500; color: var(--ink); text-decoration: none; background: #fff; }
+  .link-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .desc { color: var(--muted); font-size: 14px; white-space: pre-line; max-height: 4.8em; overflow: hidden; margin: 14px 0 0; }
+
+  h2 { font-size: 17px; font-weight: 600; margin: 28px 0 12px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .stat { background: var(--soft); border-radius: 12px; padding: 14px 16px; }
+  .stat .v { font-size: 22px; font-weight: 700; }
+  .stat .l { font-size: 13px; color: var(--muted); }
+
+  .video { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .video .row { display: flex; gap: 12px; }
+  .video img { width: 120px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; flex: none; background: var(--soft); }
+  .video a { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .video a:hover { color: var(--accent); }
+  .nums { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .nums b { color: var(--ink); font-weight: 600; }
+  .show-comments { border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 13px; padding: 8px 0 0; }
+  .comments { margin-top: 10px; border-top: 1px solid var(--line); }
+  .comment { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .comment:last-child { border-bottom: 0; }
+  .comment .who { font-weight: 600; font-size: 13px; }
+  .comment p { margin: 2px 0 0; white-space: pre-line; }
+
+  /* Compare */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  th { background: var(--soft); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { color: var(--muted); }
+
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px 20px; }
+  .bar .in { max-width: 860px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+  .bar .txt { flex: 1; font-size: 14px; }
+  .bar .clear { border: 0; background: none; color: var(--muted); font-size: 14px; }
+
+  footer { margin-top: 48px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  @media (max-width: 560px) {
+    .search { flex-direction: column; }
+    .video img { width: 96px; }
+    h1 { font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HOME -->
+  <section id="home">
+    <div class="top">
+      <h1>Creator Lookup</h1>
+      <p class="sub">Type a topic to find creators, or paste a YouTube link.</p>
+      <form class="search" id="form">
+        <input id="q" placeholder="e.g. home workout, or youtube.com/@channel" aria-label="Topic or YouTube link" autocomplete="off" required>
+        <button class="btn" id="go" type="submit">Search</button>
+      </form>
+      <div class="examples" id="examples">
+        <button type="button">Fitness</button>
+        <button type="button">Cooking</button>
+        <button type="button">Tech reviews</button>
+        <button type="button">Travel</button>
+      </div>
+      <div class="quota" id="quota"></div>
+    </div>
+    <div id="msg"></div>
+    <div class="results" id="results"></div>
+  </section>
+
+  <!-- CHANNEL -->
+  <section id="channel" class="hidden"></section>
+
+  <!-- COMPARE -->
+  <section id="compare" class="hidden"></section>
+
+  <footer>Data from YouTube. Nothing is saved after the app closes.</footer>
+</div>
+
+<div class="bar hidden" id="bar">
+  <div class="in">
+    <span class="txt" id="bar-txt"></span>
+    <button class="clear" id="bar-clear">Clear</button>
+    <button class="btn" id="bar-go">Compare</button>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const picked = new Map();
+
+/* ---------- helpers ---------- */
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    n.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return n;
+}
+const full = (n) => n == null ? "Not shown" : n.toLocaleString();
+const short = (n) => n == null ? "Not shown" : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+const date = (d) => d ? new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+const subs = (c) => c.subscribers_hidden ? "Hidden" : short(c.subscribers);
+const meta = (parts) => el("div", { class: "meta" }, ...parts.filter(Boolean).map(p => el("span", {}, p)));
+const stat = (v, l) => el("div", { class: "stat" }, el("div", { class: "v" }, v), el("div", { class: "l" }, l));
+const loading = (t) => el("div", { class: "loading" }, t);
+
+async function api(path) {
+  const r = await fetch(path);
+  const data = await r.json().catch(() => ({}));
+  updateQuota();
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
+  return data;
+}
+function message(box, text, kind = "error") {
+  box.replaceChildren(text ? el("div", { class: `msg ${kind}` }, text) : "");
+}
+function page(name) {
+  for (const p of ["home", "channel", "compare"]) $("#" + p).classList.toggle("hidden", p !== name);
+  window.scrollTo(0, 0);
+}
+const backBtn = () => el("button", { class: "back", onclick: () => page("home") }, "← Back");
+
+/* ---------- quota line ---------- */
+async function updateQuota() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const q = $("#quota");
+    if (!s.api_key_set) { q.className = "quota warn"; q.textContent = "API key missing. Add it to the .env file and restart the app."; return; }
+    const left = Math.max(0, s.search_limit - s.search_used);
+    q.className = "quota" + (left === 0 ? " warn" : "");
+    q.textContent = left === 0 ? "No topic searches left today. Pasting links still works." : `${left} topic searches left today. Links are unlimited.`;
+  } catch { $("#quota").textContent = "Can't reach the app. Is it running?"; }
+}
+
+/* ---------- one box: link or topic ---------- */
+const isLink = (s) => /youtu\.?be|youtube\.com/i.test(s) || s.startsWith("@") || /^UC[\w-]{22}$/.test(s);
+
+async function run(q) {
+  q = q.trim(); if (!q) return;
+  const btn = $("#go"); btn.disabled = true;
+  message($("#msg"), ""); $("#results").replaceChildren();
+  try {
+    if (isLink(q)) { await openChannel(q); }
+    else {
+      $("#results").replaceChildren(loading("Finding creators"));
+      const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
+      $("#results").replaceChildren(...data.results.map(row));
+      if (!data.results.length) message($("#msg"), `No creators found for “${q}”. Try another word.`, "info");
+    }
+  } catch (e) { $("#results").replaceChildren(); message($("#msg"), e.message); }
+  finally { btn.disabled = false; }
+}
+$("#form").addEventListener("submit", (e) => { e.preventDefault(); run($("#q").value); });
+$("#examples").addEventListener("click", (e) => {
+  if (e.target.tagName !== "BUTTON") return;
+  $("#q").value = e.target.textContent; run(e.target.textContent);
+});
+
+/* ---------- compare picking ---------- */
+function addButton(c) {
+  const b = el("button", { class: "add", "data-id": c.id });
+  const paint = () => { const on = picked.has(c.id); b.classList.toggle("on", on); b.textContent = on ? "Added" : "+ Compare"; };
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (picked.has(c.id)) picked.delete(c.id);
+    else if (picked.size >= 5) { alert("You can compare up to 5 channels."); return; }
+    else picked.set(c.id, c);
+    document.querySelectorAll(`.add[data-id="${c.id}"]`).forEach(x => x.dispatchEvent(new CustomEvent("paint")));
+    updateBar();
+  });
+  b.addEventListener("paint", paint);
+  paint();
+  return b;
+}
+function updateBar() {
+  const n = picked.size;
+  $("#bar").classList.toggle("hidden", n === 0);
+  $("#bar-txt").textContent = n === 1 ? "1 channel picked. Pick one more to compare." : `${n} channels picked.`;
+  $("#bar-go").disabled = n < 2;
+}
+$("#bar-clear").addEventListener("click", () => {
+  picked.clear(); document.querySelectorAll(".add").forEach(x => x.dispatchEvent(new CustomEvent("paint"))); updateBar();
+});
+$("#bar-go").addEventListener("click", openCompare);
+
+/* ---------- search result row ---------- */
+function row(c) {
+  return el("div", { class: "item" },
+    el("button", { class: "open", onclick: () => openChannel(c.id).catch(e => { page("home"); message($("#msg"), e.message); }) },
+      c.logo ? el("img", { class: "avatar", src: c.logo, alt: "", loading: "lazy" }) : el("div", { class: "avatar" }),
+      el("div", { style: "min-width:0" },
+        el("div", { class: "name" }, c.title),
+        meta([`${subs(c)} subscribers`, `${short(c.videos)} videos`]))),
+    addButton(c));
+}
+
+/* ---------- channel page ---------- */
+async function openChannel(q) {
+  const box = $("#channel");
+  box.replaceChildren(backBtn(), loading("Opening channel"));
+  page("channel");
+  let c;
+  try { c = await api(`/api/channel?q=${encodeURIComponent(q)}`); }
+  catch (e) { page("home"); throw e; }
+
+  const averages = el("div");
+  const videos = el("div", {}, loading("Loading videos"));
+
+  box.replaceChildren(
+    backBtn(),
+    el("div", { class: "head" },
+      c.logo ? el("img", { class: "avatar", src: c.logo, alt: "" }) : el("div", { class: "avatar" }),
+      el("div", { class: "grow" },
+        el("div", { class: "title" }, c.title),
+        meta([c.handle, c.country ? `Country: ${c.country}` : null, c.joined ? `Joined ${date(c.joined)}` : null])),
+      el("div", { class: "links" },
+        el("a", { class: "link-btn", href: c.url, target: "_blank", rel: "noopener" }, "Open on YouTube"),
+        addButton(c))),
+    c.description ? el("p", { class: "desc" }, c.description) : null,
+    el("div", { class: "stats", style: "margin-top:20px" },
+      stat(c.subscribers_hidden ? "Hidden" : full(c.subscribers), "Subscribers"),
+      stat(full(c.views), "Total views"),
+      stat(full(c.videos), "Videos")),
+    averages,
+    el("h2", {}, "Latest videos"),
+    videos);
+
+  try {
+    const d = await api(`/api/channel/${c.id}/videos?max_results=12`);
+    if (!d.videos.length) { videos.replaceChildren(el("p", { class: "loading" }, "No public videos yet.")); return; }
+    const m = d.metrics;
+    averages.replaceChildren(
+      el("h2", {}, `Average of the last ${m.videos_counted} videos`),
+      el("div", { class: "stats" },
+        stat(full(m.avg_views), "Views"),
+        stat(full(m.avg_likes), "Likes"),
+        stat(full(m.avg_comments), "Comments"),
+        stat(m.avg_duration || "Not shown", "Length")));
+    videos.replaceChildren(...d.videos.map(videoCard));
+  } catch (e) { message(videos, e.message); }
+}
+
+function videoCard(v) {
+  const list = el("div", { class: "comments hidden" });
+  const toggle = el("button", { class: "show-comments" }, "Show comments");
+  toggle.addEventListener("click", async () => {
+    const open = list.classList.toggle("hidden") === false;
+    toggle.textContent = open ? "Hide comments" : "Show comments";
+    if (!open || list.dataset.done) return;
+    list.replaceChildren(loading("Loading comments"));
+    try {
+      const d = await api(`/api/video/${v.id}/comments?max_results=20`);
+      list.dataset.done = "1";
+      list.replaceChildren(...(d.comments.length ? d.comments.map(c =>
+        el("div", { class: "comment" }, el("div", { class: "who" }, c.author), el("p", {}, c.text)))
+        : [el("p", { class: "loading" }, "No comments yet.")]));
+    } catch (e) { message(list, e.message); }
+  });
+  return el("div", { class: "video" },
+    el("div", { class: "row" },
+      v.thumbnail ? el("img", { src: v.thumbnail, alt: "", loading: "lazy" }) : null,
+      el("div", { style: "min-width:0" },
+        el("a", { href: v.url, target: "_blank", rel: "noopener" }, v.title),
+        el("div", { class: "nums" },
+          el("span", {}, el("b", {}, short(v.views)), " views"),
+          el("span", {}, el("b", {}, v.likes == null ? "Hidden" : short(v.likes)), " likes"),
+          el("span", {}, el("b", {}, v.comments == null ? "Off" : short(v.comments)), " comments"),
+          el("span", {}, `${date(v.published)}  ${v.duration}`)),
+        v.comments === 0 || v.comments == null ? null : toggle)),
+    list);
+}
+
+/* ---------- compare page ---------- */
+async function openCompare() {
+  const box = $("#compare");
+  box.replaceChildren(backBtn(), loading("Comparing"));
+  page("compare");
+  try {
+    const { channels } = await api(`/api/compare?ids=${[...picked.keys()].join(",")}`);
+    const rows = [
+      ["Subscribers", c => c.subscribers_hidden ? "Hidden" : full(c.subscribers)],
+      ["Total views", c => full(c.views)],
+      ["Videos", c => full(c.videos)],
+      ["Country", c => c.country || "Not shown"],
+      ["Joined", c => date(c.joined)],
+    ];
+    box.replaceChildren(backBtn(), el("h2", { style: "margin-top:0" }, "Compare channels"),
+      el("div", { class: "table" }, el("table", {},
+        el("thead", {}, el("tr", {}, el("th", {}, ""), ...channels.map(c => el("th", {}, c.title)))),
+        el("tbody", {}, ...rows.map(([label, fn]) => el("tr", {}, el("td", {}, label), ...channels.map(c => el("td", {}, fn(c))))))))); 
+  } catch (e) { box.replaceChildren(backBtn()); message(box, e.message); }
+}
+
+updateQuota();
+</script>
+</body>
+</html>
