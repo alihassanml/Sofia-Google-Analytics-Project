@@ -54,9 +54,9 @@ Later this connects to **Sofia Loop**.
 ### Privacy and security (built in)
 
 - Dashboard data is shown **only to the creator who logged in**.
-- The app saves **only**: channel ID, channel name, logo, and the Google refresh token (**encrypted**).
+- **No database.** The creator's login (channel ID, name, logo, and the **encrypted** Google refresh token) is kept in a signed cookie in their own browser. Works the same locally and on Vercel.
 - Analytics are **fetched live** and kept in memory for 15 minutes; nothing analytic is written to disk.
-- **Disconnect** revokes the Google token and deletes the creator's row.
+- **Disconnect** revokes the Google token and clears the login cookie.
 - Read-only permissions: the app can never upload, edit, or delete anything on the channel.
 
 ---
@@ -70,8 +70,7 @@ stage2/
 ├── .env                 # Your keys go here
 ├── requirements.txt     # Python packages
 ├── listrequirement.md   # Which APIs you need + exact steps to get each key
-├── README.md            # This file
-└── creators.db          # Created automatically on first run (connected creators)
+└── README.md            # This file
 ```
 
 > `.env` starts with a dot, so some computers hide it. Turn on "show hidden files" if you can't see it.
@@ -167,8 +166,8 @@ uvicorn app:app --reload --port 8000
 - [ ] Deploy on an **HTTPS domain** and add `https://yourdomain.com/auth/callback` in Google Cloud and `.env`
 - [ ] Add **homepage** + **privacy policy** pages
 - [ ] Submit **OAuth verification** (see `listrequirement.md`)
-- [ ] Back up `creators.db` and keep `APP_SECRET` safe
-- [ ] For many creators, move from SQLite to PostgreSQL
+- [ ] Keep `APP_SECRET` safe and never change it (changing it logs every creator out)
+- [ ] Add every `.env` value in Vercel → Settings → Environment Variables
 
 ---
 

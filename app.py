@@ -17,9 +17,9 @@ import json
 import os
 import re
 import secrets
-import sqlite3
 import time
 from contextlib import asynccontextmanager
+from typing import NamedTuple
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -31,7 +31,7 @@ import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 # ===========================================================================
@@ -57,7 +57,6 @@ APP_SECRET = env("APP_SECRET")
 SEARCH_DAILY_LIMIT = int(os.getenv("SEARCH_DAILY_LIMIT", "100"))
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "3600"))
 ANALYTICS_CACHE_SECONDS = 900  # 15 minutes for private analytics
-DB_PATH = BASE_DIR / os.getenv("DATABASE_FILE", "creators.db")
 
 OAUTH_READY = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and APP_SECRET)
 
@@ -81,35 +80,16 @@ SESSION_KEY = hashlib.sha256(("session:" + _secret).encode()).hexdigest()
 fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(("tokens:" + _secret).encode()).digest()))
 
 # ===========================================================================
-# Database (only stores who is connected + their encrypted refresh token)
+# Creator login is kept in the browser's signed session cookie.
+# The Google refresh token inside it is encrypted, so no database is needed.
+# This works the same on your computer and on serverless hosts like Vercel.
 # ===========================================================================
-def db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+class Creator(NamedTuple):
+    cid: str
+    rt: str  # encrypted refresh token
 
 
-def init_db():
-    with db() as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS creators (
-                channel_id     TEXT PRIMARY KEY,
-                title          TEXT,
-                logo           TEXT,
-                refresh_token  TEXT NOT NULL,
-                reach_job_id   TEXT,
-                connected_at   TEXT NOT NULL
-            )""")
-
-
-def get_creator(channel_id: str):
-    with db() as conn:
-        return conn.execute("SELECT * FROM creators WHERE channel_id = ?", (channel_id,)).fetchone()
-
-
-def delete_creator(channel_id: str):
-    with db() as conn:
-        conn.execute("DELETE FROM creators WHERE channel_id = ?", (channel_id,))
+def forget_tokens(channel_id: str):
     _tokens.pop(channel_id, None)
     for key in [k for k in _cache if k.startswith(f"me:{channel_id}:")]:
         _cache.pop(key, None)
@@ -144,16 +124,22 @@ def roll_day():
 # ===========================================================================
 # App
 # ===========================================================================
-http: httpx.AsyncClient | None = None
+_http: httpx.AsyncClient | None = None
+
+
+def client() -> httpx.AsyncClient:
+    """Created on first use, so it also works where startup events don't run (e.g. Vercel)."""
+    global _http
+    if _http is None or _http.is_closed:
+        _http = httpx.AsyncClient(timeout=30)
+    return _http
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global http
-    init_db()
-    http = httpx.AsyncClient(timeout=30)
     yield
-    await http.aclose()
+    if _http is not None:
+        await _http.aclose()
 
 
 app = FastAPI(title="SofiaPulse API - Stage 1 + 2", lifespan=lifespan)
@@ -165,6 +151,12 @@ app.add_middleware(
     https_only=OAUTH_REDIRECT_URI.startswith("https://"),
     max_age=60 * 60 * 24 * 30,
 )
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception):
+    log.exception("UNEXPECTED ERROR on %s", request.url.path)
+    return JSONResponse({"detail": f"Server error: {type(exc).__name__}: {exc}"}, status_code=500)
+
 
 # ===========================================================================
 # Error helpers
@@ -218,7 +210,7 @@ async def yt_public(endpoint: str, params: dict, is_search: bool = False) -> dic
     if is_search and usage["search_calls"] >= SEARCH_DAILY_LIMIT:
         raise HTTPException(429, f"You reached {SEARCH_DAILY_LIMIT} topic searches today. Pasting links still works.")
     try:
-        resp = await http.get(f"{YT_DATA}/{endpoint}", params={**params, "key": API_KEY})
+        resp = await client().get(f"{YT_DATA}/{endpoint}", params={**params, "key": API_KEY})
     except httpx.HTTPError:
         raise HTTPException(502, "Could not reach YouTube. Check your internet connection.")
     usage["search_calls" if is_search else "other_units"] += 1
@@ -495,7 +487,7 @@ async def auth_callback(request: Request, code: str = "", state: str = "", error
         log.warning("LOGIN FAILED: state did not match. Start the login again.")
         return RedirectResponse("/?connect=failed")
 
-    resp = await http.post(GOOGLE_TOKEN, data={
+    resp = await client().post(GOOGLE_TOKEN, data={
         "code": code, "client_id": GOOGLE_CLIENT_ID, "client_secret": GOOGLE_CLIENT_SECRET,
         "redirect_uri": OAUTH_REDIRECT_URI, "grant_type": "authorization_code",
     })
@@ -511,7 +503,7 @@ async def auth_callback(request: Request, code: str = "", state: str = "", error
     refresh = tok.get("refresh_token")
     access = tok["access_token"]
 
-    me = await http.get(f"{YT_DATA}/channels", params={"part": "snippet", "mine": "true"},
+    me = await client().get(f"{YT_DATA}/channels", params={"part": "snippet", "mine": "true"},
                         headers={"Authorization": f"Bearer {access}"})
     items = me.json().get("items", []) if me.status_code == 200 else []
     if not items:
@@ -520,25 +512,17 @@ async def auth_callback(request: Request, code: str = "", state: str = "", error
     ch = items[0]
     cid = ch["id"]
 
-    title = ch["snippet"].get("title")
-    logo = best_thumb(ch["snippet"].get("thumbnails", {}))
-    existing = get_creator(cid)
-    if not refresh and not existing:
+    if not refresh:
         log.warning("LOGIN FAILED: Google did not send a refresh token. Remove the app at "
                     "https://myaccount.google.com/permissions and connect again.")
         return RedirectResponse("/?connect=failed")
-    with db() as conn:
-        if existing:
-            conn.execute("UPDATE creators SET title = ?, logo = ? WHERE channel_id = ?", (title, logo, cid))
-            if refresh:
-                conn.execute("UPDATE creators SET refresh_token = ? WHERE channel_id = ?",
-                             (fernet.encrypt(refresh.encode()).decode(), cid))
-        else:
-            conn.execute(
-                "INSERT INTO creators (channel_id, title, logo, refresh_token, connected_at) VALUES (?, ?, ?, ?, ?)",
-                (cid, title, logo, fernet.encrypt(refresh.encode()).decode(), datetime.now(PACIFIC).isoformat()))
+    request.session.update({
+        "channel_id": cid,
+        "title": ch["snippet"].get("title"),
+        "logo": best_thumb(ch["snippet"].get("thumbnails", {})),
+        "rt": fernet.encrypt(refresh.encode()).decode(),
+    })
     _tokens[cid] = (access, time.time() + int(tok.get("expires_in", 3600)) - 60)
-    request.session["channel_id"] = cid
     return RedirectResponse("/?connect=ok")
 
 
@@ -550,62 +534,62 @@ async def auth_logout(request: Request):
 
 @app.post("/auth/disconnect")
 async def auth_disconnect(request: Request):
-    """Revoke Google access and delete everything stored for this creator."""
-    cid = request.session.get("channel_id")
-    row = get_creator(cid) if cid else None
-    if row:
+    """Revoke Google access and forget everything about this creator."""
+    cid, rt = request.session.get("channel_id"), request.session.get("rt")
+    if rt:
         try:
-            token = fernet.decrypt(row["refresh_token"].encode()).decode()
-            await http.post(GOOGLE_REVOKE, data={"token": token})
+            token = fernet.decrypt(rt.encode()).decode()
+            await client().post(GOOGLE_REVOKE, data={"token": token})
         except (InvalidToken, httpx.HTTPError):
             pass
-        delete_creator(cid)
+    if cid:
+        forget_tokens(cid)
     request.session.clear()
     return {"ok": True}
 
 
-async def access_token_for(cid: str) -> str:
-    cached = _tokens.get(cid)
+EXPIRED = "Your connection expired. Please connect your channel again."
+
+
+async def access_token_for(who: Creator) -> str:
+    cached = _tokens.get(who.cid)
     if cached and cached[1] > time.time():
         return cached[0]
-    row = get_creator(cid)
-    if not row:
-        raise HTTPException(401, "Please connect your channel.")
     try:
-        refresh = fernet.decrypt(row["refresh_token"].encode()).decode()
+        refresh = fernet.decrypt(who.rt.encode()).decode()
     except InvalidToken:
-        delete_creator(cid)
-        raise HTTPException(401, "Your connection expired. Please connect your channel again.")
-    resp = await http.post(GOOGLE_TOKEN, data={
+        raise HTTPException(401, EXPIRED)
+    resp = await client().post(GOOGLE_TOKEN, data={
         "client_id": GOOGLE_CLIENT_ID, "client_secret": GOOGLE_CLIENT_SECRET,
         "refresh_token": refresh, "grant_type": "refresh_token",
     })
     if resp.status_code != 200:
-        # invalid_grant = user removed access, or 7-day limit while the app is in Testing mode
-        delete_creator(cid)
-        raise HTTPException(401, "Your connection expired. Please connect your channel again.")
+        # invalid_grant = creator removed access, or 7-day limit while the app is in Testing mode
+        log.warning("Token refresh failed for %s: %s", who.cid, resp.text)
+        forget_tokens(who.cid)
+        raise HTTPException(401, EXPIRED)
     tok = resp.json()
-    _tokens[cid] = (tok["access_token"], time.time() + int(tok.get("expires_in", 3600)) - 60)
+    _tokens[who.cid] = (tok["access_token"], time.time() + int(tok.get("expires_in", 3600)) - 60)
     return tok["access_token"]
 
 
-def current_creator(request: Request) -> str:
-    cid = request.session.get("channel_id")
-    if not cid or not get_creator(cid):
+def current_creator(request: Request) -> Creator:
+    cid, rt = request.session.get("channel_id"), request.session.get("rt")
+    if not cid or not rt:
         request.session.clear()
         raise HTTPException(401, "Please connect your channel.")
-    return cid
+    return Creator(cid, rt)
 
 
-async def google_get(cid: str, url: str, params: dict | None = None, raw: bool = False):
-    token = await access_token_for(cid)
+async def google_get(who: Creator, url: str, params: dict | None = None, raw: bool = False):
+    token = await access_token_for(who)
     try:
-        resp = await http.get(url, params=params, headers={"Authorization": f"Bearer {token}"})
+        resp = await client().get(url, params=params, headers={"Authorization": f"Bearer {token}"})
     except httpx.HTTPError:
         raise HTTPException(502, "Could not reach Google. Check your internet connection.")
     if resp.status_code == 401:
-        _tokens.pop(cid, None)
-        raise HTTPException(401, "Your connection expired. Please connect your channel again.")
+        _tokens.pop(who.cid, None)
+        raise HTTPException(401, EXPIRED)
     if resp.status_code != 200:
         raise_google_error(resp)
     return resp.text if raw else resp.json()
@@ -616,16 +600,16 @@ def date_range(days: int, offset: int = 0):
     return (end - timedelta(days=days - 1)).isoformat(), end.isoformat()
 
 
-async def analytics(cid: str, days: int, metrics: str, offset: int = 0, **extra) -> list[dict]:
+async def analytics(who: Creator, days: int, metrics: str, offset: int = 0, **extra) -> list[dict]:
     """Run one YouTube Analytics API query and return rows as dicts.
     offset=days gives the previous period of the same length (for "vs previous" changes)."""
     start, end = date_range(days, offset)
     params = {"ids": "channel==MINE", "startDate": start, "endDate": end, "metrics": metrics, **extra}
-    key = f"me:{cid}:an:" + json.dumps(params, sort_keys=True)
+    key = f"me:{who.cid}:an:" + json.dumps(params, sort_keys=True)
     cached = cache_get(key)
     if cached is not None:
         return cached
-    data = await google_get(cid, YT_ANALYTICS, params)
+    data = await google_get(who, YT_ANALYTICS, params)
     cols = [h["name"] for h in data.get("columnHeaders", [])]
     rows = [dict(zip(cols, r)) for r in data.get("rows", []) or []]
     cache_set(key, rows, ANALYTICS_CACHE_SECONDS)
@@ -651,12 +635,11 @@ TRAFFIC_LABELS = {
 
 @app.get("/api/me")
 async def me(request: Request):
-    cid = request.session.get("channel_id")
-    row = get_creator(cid) if cid else None
-    if not row:
+    if not (request.session.get("channel_id") and request.session.get("rt")):
         return {"connected": False, "oauth_ready": OAUTH_READY}
     return {"connected": True, "oauth_ready": OAUTH_READY,
-            "channel": {"id": row["channel_id"], "title": row["title"], "logo": row["logo"]}}
+            "channel": {"id": request.session["channel_id"], "title": request.session.get("title"),
+                        "logo": request.session.get("logo")}}
 
 
 def pct_change(now, before):
@@ -681,7 +664,7 @@ def summarize(row: dict) -> dict:
 
 
 @app.get("/api/me/overview")
-async def me_overview(days: int = DAYS, cid: str = Depends(current_creator)):
+async def me_overview(days: int = DAYS, cid: Creator = Depends(current_creator)):
     m = ("views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,"
          "subscribersGained,subscribersLost,likes,shares")
     now_rows = await analytics(cid, days, m)
@@ -705,7 +688,7 @@ async def me_overview(days: int = DAYS, cid: str = Depends(current_creator)):
 
 
 @app.get("/api/me/audience")
-async def me_audience(days: int = DAYS, cid: str = Depends(current_creator)):
+async def me_audience(days: int = DAYS, cid: Creator = Depends(current_creator)):
     demo = await analytics(cid, days, "viewerPercentage", dimensions="ageGroup,gender", sort="gender,ageGroup")
     countries = await analytics(cid, days, "views,estimatedMinutesWatched", dimensions="country",
                                 sort="-views", maxResults=10)
@@ -726,7 +709,7 @@ async def me_audience(days: int = DAYS, cid: str = Depends(current_creator)):
 
 
 @app.get("/api/me/traffic")
-async def me_traffic(days: int = DAYS, cid: str = Depends(current_creator)):
+async def me_traffic(days: int = DAYS, cid: Creator = Depends(current_creator)):
     rows = await analytics(cid, days, "views,estimatedMinutesWatched", dimensions="insightTrafficSourceType",
                            sort="-views")
     total = sum(to_int(r.get("views")) or 0 for r in rows) or 1
@@ -739,7 +722,7 @@ async def me_traffic(days: int = DAYS, cid: str = Depends(current_creator)):
     } for r in rows]}
 
 
-async def video_titles(cid: str, ids: list[str]) -> dict:
+async def video_titles(cid: Creator, ids: list[str]) -> dict:
     if not ids:
         return {}
     data = await google_get(cid, f"{YT_DATA}/videos", {"part": "snippet", "id": ",".join(ids[:50])})
@@ -748,7 +731,7 @@ async def video_titles(cid: str, ids: list[str]) -> dict:
 
 
 @app.get("/api/me/top-videos")
-async def me_top_videos(days: int = DAYS, cid: str = Depends(current_creator)):
+async def me_top_videos(days: int = DAYS, cid: Creator = Depends(current_creator)):
     rows = await analytics(cid, days, "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage",
                            dimensions="video", sort="-views", maxResults=10)
     info = await video_titles(cid, [r["video"] for r in rows])
@@ -765,7 +748,7 @@ async def me_top_videos(days: int = DAYS, cid: str = Depends(current_creator)):
 
 
 @app.get("/api/me/retention/{video_id}")
-async def me_retention(video_id: str, days: int = Query(365, ge=7, le=3650), cid: str = Depends(current_creator)):
+async def me_retention(video_id: str, days: int = Query(365, ge=7, le=3650), cid: Creator = Depends(current_creator)):
     if not VIDEO_ID_RE.match(video_id):
         raise HTTPException(400, "That is not a valid video ID.")
     rows = await analytics(cid, days, "audienceWatchRatio", dimensions="elapsedVideoTimeRatio",
@@ -776,26 +759,21 @@ async def me_retention(video_id: str, days: int = Query(365, ge=7, le=3650), cid
 
 # ---------- Thumbnail CTR (YouTube Reporting API, bulk daily reports) ----------
 @app.get("/api/me/ctr")
-async def me_ctr(cid: str = Depends(current_creator)):
-    key = f"me:{cid}:ctr"
+async def me_ctr(cid: Creator = Depends(current_creator)):
+    key = f"me:{cid.cid}:ctr"
     cached = cache_get(key)
     if cached is not None:
         return cached
 
-    row = get_creator(cid)
-    job_id = row["reach_job_id"]
+    jobs = await google_get(cid, f"{YT_REPORTING}/jobs")
+    job_id = next((j["id"] for j in jobs.get("jobs", []) if j.get("reportTypeId") == REACH_REPORT_TYPE), None)
     if not job_id:
-        jobs = await google_get(cid, f"{YT_REPORTING}/jobs")
-        job_id = next((j["id"] for j in jobs.get("jobs", []) if j.get("reportTypeId") == REACH_REPORT_TYPE), None)
-        if not job_id:
-            token = await access_token_for(cid)
-            resp = await http.post(f"{YT_REPORTING}/jobs", headers={"Authorization": f"Bearer {token}"},
-                                   json={"reportTypeId": REACH_REPORT_TYPE, "name": "Creator Lookup thumbnail CTR"})
-            if resp.status_code != 200:
-                raise_google_error(resp)
-            job_id = resp.json()["id"]
-        with db() as conn:
-            conn.execute("UPDATE creators SET reach_job_id = ? WHERE channel_id = ?", (job_id, cid))
+        token = await access_token_for(cid)
+        resp = await client().post(f"{YT_REPORTING}/jobs", headers={"Authorization": f"Bearer {token}"},
+                                   json={"reportTypeId": REACH_REPORT_TYPE, "name": "SofiaPulse thumbnail CTR"})
+        if resp.status_code != 200:
+            raise_google_error(resp)
+        job_id = resp.json()["id"]
 
     listing = await google_get(cid, f"{YT_REPORTING}/jobs/{job_id}/reports")
     reports = listing.get("reports", [])
