@@ -31,7 +31,7 @@ import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 # ===========================================================================
@@ -350,17 +350,47 @@ async def status():
 @app.get("/api/search")
 async def search_channels(
     q: str = Query(..., min_length=2, max_length=100),
-    max_results: int = Query(10, ge=1, le=25),
-    order: str = Query("relevance", pattern="^(relevance|viewCount|videoCount|date|title)$"),
+    order: str = Query("relevance", pattern="^(relevance|viewCount|videoCount)$"),
+    country: str = Query("", pattern="^([A-Z]{2})?$", description="Creator's country, e.g. PK"),
+    lang: str = Query("", pattern="^([a-z]{2})?$", description="Content language, e.g. ur"),
+    min_subs: int = Query(0, ge=0),
+    max_subs: int = Query(0, ge=0, description="0 = no upper limit"),
 ):
-    found = await yt_public("search", {"part": "snippet", "type": "channel", "q": q,
-                                       "maxResults": max_results, "order": order}, is_search=True)
+    """Find creators by topic with filters. Always 1 search call + 1 unit.
+
+    Fetches 50 channels in one search, then filters them by YouTube's own numbers.
+    - country: YouTube is asked for results popular in that country (regionCode), then we keep
+      creators whose channel country matches. Creators who never set a country are returned
+      separately as "country_not_set" so the user can still see them.
+    - lang: YouTube's relevanceLanguage (results most relevant to that language).
+    """
+    params = {"part": "snippet", "type": "channel", "q": q, "maxResults": 50, "order": order}
+    if country:
+        params["regionCode"] = country
+    if lang:
+        params["relevanceLanguage"] = lang
+    found = await yt_public("search", params, is_search=True)
     ids = [it["id"]["channelId"] for it in found.get("items", []) if it.get("id", {}).get("channelId")]
     if not ids:
-        return {"results": []}
+        return {"results": [], "country_not_set": [], "scanned": 0}
     details = await yt_public("channels", {"part": "snippet,statistics,contentDetails", "id": ",".join(ids)})
     by_id = {c["id"]: shape_channel(c) for c in details.get("items", [])}
-    return {"results": [by_id[i] for i in ids if i in by_id]}
+    channels = [by_id[i] for i in ids if i in by_id]
+
+    if min_subs or max_subs:
+        def in_range(c):
+            s = c["subscribers"]
+            if s is None:
+                return False  # hidden count: can't match a range
+            return s >= min_subs and (not max_subs or s <= max_subs)
+        channels = [c for c in channels if in_range(c)]
+
+    not_set = []
+    if country:
+        not_set = [c for c in channels if not c["country"]]
+        channels = [c for c in channels if c["country"] == country]
+
+    return {"results": channels[:25], "country_not_set": not_set[:25], "scanned": len(ids)}
 
 
 @app.get("/api/channel")
@@ -486,6 +516,8 @@ async def auth_callback(request: Request, code: str = "", state: str = "", error
     if not code or state != expected:
         log.warning("LOGIN FAILED: state did not match. Start the login again.")
         return RedirectResponse("/?connect=failed")
+    if state.startswith("ads:"):
+        return await ads_callback(code)
 
     resp = await client().post(GOOGLE_TOKEN, data={
         "code": code, "client_id": GOOGLE_CLIENT_ID, "client_secret": GOOGLE_CLIENT_SECRET,
@@ -524,6 +556,25 @@ async def auth_callback(request: Request, code: str = "", state: str = "", error
     })
     _tokens[cid] = (access, time.time() + int(tok.get("expires_in", 3600)) - 60)
     return RedirectResponse("/?connect=ok")
+
+
+async def ads_callback(code: str):
+    resp = await client().post(GOOGLE_TOKEN, data={
+        "code": code, "client_id": GOOGLE_CLIENT_ID, "client_secret": GOOGLE_CLIENT_SECRET,
+        "redirect_uri": OAUTH_REDIRECT_URI, "grant_type": "authorization_code",
+    })
+    tok = resp.json() if resp.status_code == 200 else {}
+    refresh = tok.get("refresh_token")
+    if not refresh:
+        log.warning("ADS CONNECT FAILED: %s", resp.text)
+        return HTMLResponse("<h2>Could not get a refresh token.</h2><p>Remove the app at "
+                            "https://myaccount.google.com/permissions and try again.</p>", status_code=400)
+    return HTMLResponse(
+        "<div style='font-family:system-ui;max-width:640px;margin:40px auto;line-height:1.6'>"
+        "<h2>Google Ads connected</h2><p>Copy this line into your <b>.env</b> (and Vercel environment "
+        "variables), then restart the app:</p>"
+        f"<pre style='background:#F3EEFE;padding:14px;border-radius:8px;white-space:pre-wrap;word-break:break-all'>"
+        f"GOOGLE_ADS_REFRESH_TOKEN={refresh}</pre><p>Keep it secret. Close this page after copying.</p></div>")
 
 
 @app.post("/auth/logout")
@@ -822,3 +873,287 @@ async def me_ctr(cid: Creator = Depends(current_creator)):
     }
     cache_set(key, result, ANALYTICS_CACHE_SECONDS)
     return result
+
+
+# ===========================================================================
+# STAGE 3: Google Ads API (Creator Insights + Trending Insights)
+# Needs Google approval (allowlist). Until then these routes explain what's missing.
+# ===========================================================================
+ADS_DEV_TOKEN = env("GOOGLE_ADS_DEVELOPER_TOKEN")
+ADS_CUSTOMER_ID = env("GOOGLE_ADS_CUSTOMER_ID").replace("-", "")
+ADS_LOGIN_CUSTOMER_ID = env("GOOGLE_ADS_LOGIN_CUSTOMER_ID").replace("-", "")
+ADS_REFRESH_TOKEN = env("GOOGLE_ADS_REFRESH_TOKEN")
+ADS_API_VERSION = env("GOOGLE_ADS_API_VERSION", "v26")
+ADMIN_KEY = env("ADMIN_KEY")
+ADS_SCOPE = "https://www.googleapis.com/auth/adwords"
+ADS_BASE = f"https://googleads.googleapis.com/{ADS_API_VERSION}/customers"
+ADS_GROUP = "SofiaPulse"  # customer_insights_group: a label Google asks for
+
+# Google Ads country IDs ("geoTargetConstants/2000 + ISO number")
+ADS_COUNTRIES = {
+    "US": 2840, "GB": 2826, "CA": 2124, "AU": 2036, "IN": 2356, "PK": 2586, "AE": 2784,
+    "SA": 2682, "DE": 2276, "FR": 2250, "BR": 2076, "MX": 2484, "ID": 2360, "PH": 2608, "NG": 2566,
+}
+
+
+def ads_missing() -> list[str]:
+    need = {"GOOGLE_ADS_DEVELOPER_TOKEN": ADS_DEV_TOKEN, "GOOGLE_ADS_CUSTOMER_ID": ADS_CUSTOMER_ID,
+            "GOOGLE_ADS_REFRESH_TOKEN": ADS_REFRESH_TOKEN, "GOOGLE_CLIENT_ID": GOOGLE_CLIENT_ID,
+            "GOOGLE_CLIENT_SECRET": GOOGLE_CLIENT_SECRET}
+    return [k for k, v in need.items() if not v]
+
+
+_ads_token: tuple[str, float] = ("", 0.0)
+
+
+async def ads_access_token() -> str:
+    global _ads_token
+    if _ads_token[0] and _ads_token[1] > time.time():
+        return _ads_token[0]
+    resp = await client().post(GOOGLE_TOKEN, data={
+        "client_id": GOOGLE_CLIENT_ID, "client_secret": GOOGLE_CLIENT_SECRET,
+        "refresh_token": ADS_REFRESH_TOKEN, "grant_type": "refresh_token",
+    })
+    if resp.status_code != 200:
+        log.warning("Google Ads token refresh failed: %s", resp.text)
+        raise HTTPException(401, "The Google Ads login expired. Open /admin/ads/connect again and update "
+                                 "GOOGLE_ADS_REFRESH_TOKEN.")
+    tok = resp.json()
+    _ads_token = (tok["access_token"], time.time() + int(tok.get("expires_in", 3600)) - 60)
+    return _ads_token[0]
+
+
+ADS_FRIENDLY = {
+    "CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE": "Your Google Ads account is not approved (allowlisted) for this "
+        "feature yet. Ask your Google representative to enable Creator Insights.",
+    "DEVELOPER_TOKEN_NOT_APPROVED": "Your Google Ads developer token only has test access. Apply for Basic access "
+        "in Google Ads → Tools → API Center.",
+    "DEVELOPER_TOKEN_PROHIBITED": "This developer token can't be used with this Google Cloud project.",
+    "USER_PERMISSION_DENIED": "The Google account used for Stage 3 can't access GOOGLE_ADS_CUSTOMER_ID. "
+        "If the account is under a manager account, set GOOGLE_ADS_LOGIN_CUSTOMER_ID.",
+    "CUSTOMER_NOT_ENABLED": "The Google Ads account is not active yet.",
+}
+
+
+def raise_ads_error(resp: httpx.Response):
+    try:
+        err = resp.json().get("error", {})
+    except ValueError:
+        err = {}
+    for detail in err.get("details", []) or []:
+        for e in detail.get("errors", []) or []:
+            codes = [str(v) for v in (e.get("errorCode") or {}).values()]
+            for code in codes:
+                if code in ADS_FRIENDLY:
+                    raise HTTPException(403, ADS_FRIENDLY[code])
+            if "ALLOWLIST" in " ".join(codes).upper():
+                raise HTTPException(403, ADS_FRIENDLY["CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE"])
+            if e.get("message"):
+                log.warning("Google Ads error %s: %s", codes, e.get("message"))
+                raise HTTPException(resp.status_code, f"Google Ads: {e['message']}")
+    raise HTTPException(resp.status_code, err.get("message") or "Google Ads returned an error.")
+
+
+async def ads_post(method: str, body: dict) -> dict:
+    missing = ads_missing()
+    if missing:
+        raise HTTPException(503, "Stage 3 is not set up yet. Missing in .env: " + ", ".join(missing))
+    key = "ads:" + method + json.dumps(body, sort_keys=True)
+    cached = cache_get(key)
+    if cached is not None:
+        return cached
+    headers = {"Authorization": f"Bearer {await ads_access_token()}", "developer-token": ADS_DEV_TOKEN}
+    if ADS_LOGIN_CUSTOMER_ID:
+        headers["login-customer-id"] = ADS_LOGIN_CUSTOMER_ID
+    try:
+        resp = await client().post(f"{ADS_BASE}/{ADS_CUSTOMER_ID}:{method}", json=body, headers=headers)
+    except httpx.HTTPError:
+        raise HTTPException(502, "Could not reach Google Ads. Check your internet connection.")
+    if resp.status_code != 200:
+        raise_ads_error(resp)
+    data = resp.json()
+    cache_set(key, data, 6 * 3600)  # insights change slowly; saves quota (5 requests/second limit)
+    return data
+
+
+def country_loc(code: str) -> dict:
+    if code not in ADS_COUNTRIES:
+        raise HTTPException(400, "That country is not in the list yet.")
+    return {"geoTargetConstant": f"geoTargetConstants/{ADS_COUNTRIES[code]}"}
+
+
+async def find_topic(text: str, capability: str) -> dict:
+    """Turn plain text ("skin care") into Google's topic ID (Knowledge Graph entity)."""
+    data = await ads_post("searchAudienceInsightsAttributes", {
+        "customerInsightsGroup": ADS_GROUP, "dimensions": ["KNOWLEDGE_GRAPH"], "queryText": text,
+    })
+    attrs = data.get("attributes", [])
+    def caps(a):
+        return set((a.get("knowledgeGraphAttributeMetadata") or {}).get("entityCapabilities", []))
+    best = next((a for a in attrs if capability in caps(a)), None) or next(iter(attrs), None)
+    if not best:
+        raise HTTPException(404, f"Google has no topic matching “{text}”. Try a simpler word.")
+    entity = ((best.get("attribute") or {}).get("entity") or {})
+    if not entity.get("knowledgeGraphMachineId"):
+        raise HTTPException(404, f"Google has no topic matching “{text}”. Try a simpler word.")
+    return {"id": entity["knowledgeGraphMachineId"], "name": best.get("displayName", text),
+            "capabilities": sorted(caps(best))}
+
+
+def _num(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def shape_attr(a: dict) -> dict:
+    share = a.get("subscriberShare", a.get("score"))
+    try:
+        share = round(float(share) * 100, 1) if share is not None else None
+    except (TypeError, ValueError):
+        share = None
+    return {"name": a.get("displayName", ""), "type": a.get("dimension", ""), "share": share}
+
+
+def shape_creator(cr: dict, local: bool = False) -> list[dict]:
+    out = []
+    for ch in cr.get("creatorChannels", []) or cr.get("channels", []) or []:
+        m = ch.get("channelMetrics") or {}
+        partner = m.get("partnershipOpportunities") or []
+        videos = []
+        for v in (ch.get("topVideos") or [])[:5]:
+            vm = v.get("youtubeVideoMetadata") or {}
+            videos.append({"title": v.get("displayName") or vm.get("videoName", ""),
+                           "url": vm.get("videoUri") or vm.get("videoUrl"),
+                           "thumbnail": vm.get("thumbnailUri") or vm.get("thumbnailUrl"),
+                           "views": _num(vm.get("viewCount"))})
+        audience = [shape_attr(a) for a in (ch.get("channelAudienceAttributes") or [])]
+        cid = (ch.get("youtubeChannel") or {}).get("channelId", "")
+        out.append({
+            "creator": cr.get("creatorName", ""),
+            "id": cid,
+            "title": ch.get("displayName", ""),
+            "handle": ch.get("handle"),
+            "logo": ch.get("thumbnailUrl"),
+            "url": ch.get("channelUrl") or (f"https://www.youtube.com/channel/{cid}" if cid else None),
+            "description": ch.get("channelDescription", ""),
+            "subscribers": _num(m.get("subscriberCount")),
+            "views": _num(m.get("viewsCount", m.get("viewCount"))),
+            "videos": _num(m.get("videoCount")),
+            "shorts_creator": bool(m.get("isActiveShortsCreator")),
+            "open_to_brand_deals": "CREATOR_PARTNERSHIPS" in partner,
+            "local": local,
+            "languages": ch.get("contentLanguages") or ch.get("languages") or [],
+            "audience": [a for a in audience if a["name"]][:12],
+            "content": [shape_attr(a)["name"] for a in (ch.get("channelAttributes") or [])][:8],
+            "top_videos": videos,
+        })
+    return out
+
+
+@app.get("/api/stage3/status")
+async def stage3_status():
+    missing = ads_missing()
+    return {"ready": not missing, "missing": missing,
+            "countries": list(ADS_COUNTRIES.keys()), "api_version": ADS_API_VERSION}
+
+
+@app.get("/api/stage3/creators")
+async def stage3_creators(topic: str = Query(..., min_length=2, max_length=80),
+                          country: str = Query("US", pattern="^[A-Z]{2}$")):
+    """Find creators who make content about a topic in a country (incl. local creators)."""
+    t = await find_topic(topic, "CREATOR_TOPIC_INSIGHTS")
+    data = await ads_post("generateCreatorInsights", {
+        "customerInsightsGroup": ADS_GROUP,
+        "countryLocations": [country_loc(country)],
+        "searchTopics": {"entities": [{"knowledgeGraphMachineId": t["id"]}]},
+        "supplementalData": ["LOCAL_CREATOR_DATA"],
+    })
+    creators = [c for cr in data.get("creatorInsights", []) for c in shape_creator(cr)]
+    local = [c for cr in data.get("localCreatorInsights", []) for c in shape_creator(cr, local=True)]
+    local_ids = {c["id"] for c in local}
+    for c in creators:
+        c["local"] = c["id"] in local_ids
+    extra_local = [c for c in local if c["id"] not in {x["id"] for x in creators}]
+    return {"topic": t["name"], "country": country, "creators": creators, "local_creators": extra_local}
+
+
+@app.get("/api/stage3/channel/{channel_id}")
+async def stage3_channel(channel_id: str, country: str = Query("US", pattern="^[A-Z]{2}$")):
+    """Google's audience insights for any channel (no creator login needed)."""
+    if not CHANNEL_ID_RE.match(channel_id):
+        raise HTTPException(400, "That is not a valid channel ID.")
+    data = await ads_post("generateCreatorInsights", {
+        "customerInsightsGroup": ADS_GROUP,
+        "countryLocations": [country_loc(country)],
+        "searchChannels": {"youtubeChannels": [{"channelId": channel_id}]},
+    })
+    found = [c for cr in data.get("creatorInsights", []) for c in shape_creator(cr)]
+    if not found:
+        raise HTTPException(404, "Google has no insights for this channel in that country.")
+    return found[0]
+
+
+@app.get("/api/stage3/trends")
+async def stage3_trends(topic: str = Query(..., min_length=2, max_length=80),
+                        country: str = Query("US", pattern="^[A-Z]{2}$")):
+    """How a topic or brand is trending, with trending videos and brand sentiment."""
+    t = await find_topic(topic, "CONTENT_TRENDING_INSIGHTS")
+    supplemental = ["LOCAL_CREATOR_DATA"] + (["BRAND_SENTIMENT_DATA"] if "BRAND" in t["capabilities"] else [])
+    data = await ads_post("generateTrendingInsights", {
+        "customerInsightsGroup": ADS_GROUP,
+        "countryLocation": country_loc(country),
+        "searchTopics": {"entities": [{"knowledgeGraphMachineId": t["id"]}]},
+        "supplementalData": supplemental,
+    })
+    trends = []
+    for tr in data.get("trendInsights", []):
+        metrics = {k: v for k, v in (tr.get("trendMetrics") or {}).items() if isinstance(v, (int, float, str))}
+        videos = []
+        for v in (tr.get("relatedVideos") or [])[:8]:
+            vm = v.get("youtubeVideoMetadata") or {}
+            videos.append({"title": v.get("displayName") or vm.get("videoName", ""),
+                           "url": vm.get("videoUri") or vm.get("videoUrl"),
+                           "thumbnail": vm.get("thumbnailUri") or vm.get("thumbnailUrl"),
+                           "channel": vm.get("channelName", "")})
+        sentiment = []
+        for s in tr.get("brandSentimentInsights", []) or []:
+            if s.get("hasInsufficientData"):
+                continue
+            dist = {}
+            for d in s.get("sentimentDistributions", []) or []:
+                try:
+                    dist[str(d.get("sentiment", "")).lower()] = round(float(d.get("share", d.get("percentage", 0))) * 100, 1)
+                except (TypeError, ValueError):
+                    pass
+            summaries = [{"sentiment": str(x.get("sentiment", "")).lower(), "text": x.get("summary", "")}
+                         for x in s.get("sentimentSummaries", []) or [] if x.get("summary")]
+            sentiment.append({"month": s.get("month"), "distribution": dist, "summaries": summaries})
+        points = [{"date": p.get("date") or p.get("month"), "value": p.get("value") or p.get("views")}
+                  for p in tr.get("trendDataPoints", []) or []]
+        trends.append({
+            "name": (tr.get("trendAttribute") or {}).get("displayName", t["name"]),
+            "trend": tr.get("trend"),
+            "metrics": metrics,
+            "points": points,
+            "videos": videos,
+            "sentiment": sentiment,
+            "local_creators": [c for cr in tr.get("relatedLocalCreators", []) or [] for c in shape_creator(cr, True)][:8],
+        })
+    return {"topic": t["name"], "country": country, "is_brand": "BRAND" in t["capabilities"], "trends": trends}
+
+
+# ---------- One-time admin step: get GOOGLE_ADS_REFRESH_TOKEN ----------
+@app.get("/admin/ads/connect")
+async def admin_ads_connect(request: Request, key: str = ""):
+    """Open /admin/ads/connect?key=YOUR_ADMIN_KEY once, log in with the Google account that
+    has access to your Google Ads account, then copy the refresh token into .env."""
+    require_oauth_ready()
+    if not ADMIN_KEY or key != ADMIN_KEY:
+        raise HTTPException(403, "Add ADMIN_KEY to .env and open /admin/ads/connect?key=YOUR_ADMIN_KEY")
+    state = "ads:" + secrets.token_urlsafe(24)
+    request.session["oauth_state"] = state
+    params = {"client_id": GOOGLE_CLIENT_ID, "redirect_uri": OAUTH_REDIRECT_URI, "response_type": "code",
+              "scope": ADS_SCOPE, "access_type": "offline", "prompt": "consent", "state": state}
+    return RedirectResponse(f"{GOOGLE_AUTH}?{urlencode(params)}")

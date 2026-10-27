@@ -1,4 +1,4 @@
-# What You Need (Stage 1 + Stage 2)
+# What You Need (Stage 1 + Stage 2 + Stage 3)
 
 ## Summary
 
@@ -9,6 +9,11 @@
 | 3 | YouTube Reporting API | 2 | (uses creator login) | Yes, OAuth app review |
 | 4 | OAuth Client ID + Secret | 2 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes, OAuth app review |
 | 5 | App secret (you make it) | 2 | `APP_SECRET` | No |
+| 6 | Google Ads API (developer token) | 3 | `GOOGLE_ADS_DEVELOPER_TOKEN` | Yes, Basic access |
+| 7 | Google Ads account ID | 3 | `GOOGLE_ADS_CUSTOMER_ID` (+ `GOOGLE_ADS_LOGIN_CUSTOMER_ID`) | No |
+| 8 | Google Ads login token | 3 | `GOOGLE_ADS_REFRESH_TOKEN` | No |
+| 9 | Admin password (you make it) | 3 | `ADMIN_KEY` | No |
+| 10 | Creator Insights allowlist | 3 | — | **Yes, via Google rep** |
 
 Everything lives in **one Google Cloud project**. All free, with daily limits.
 
@@ -113,6 +118,55 @@ Google says review usually takes **3–5 business days**.
 
 ---
 
+## Stage 3: Google Ads Creator Insights
+
+Stage 3 powers the **Discover** page (find creators by topic + country, local creators,
+who is open to brand deals, trends, brand sentiment) and the **Audience insights from Google**
+card on every channel page. It turns on by itself once every key below is in `.env`.
+
+### Step 1: Google Ads manager account
+1. Go to https://ads.google.com/home/tools/manager-accounts and create a **manager account** (free).
+2. Note the 10-digit ID at the top (looks like `123-456-7890`).
+3. If you run ads from a separate normal Google Ads account, link it under the manager account.
+
+### Step 2: Developer token
+1. Sign in to the **manager account** → **Tools → API Center**.
+2. Fill in the form and accept the terms. You get a **developer token**.
+3. A new token has limited access. Click **Apply for Basic access** in API Center.
+4. Paste into `.env` → `GOOGLE_ADS_DEVELOPER_TOKEN=...`
+
+### Step 3: Account IDs
+- `GOOGLE_ADS_CUSTOMER_ID` = the Google Ads account the requests run under (10 digits, dashes optional).
+- `GOOGLE_ADS_LOGIN_CUSTOMER_ID` = the **manager** account ID, only if the customer account sits under a manager. Leave empty otherwise.
+
+### Step 4: Google Cloud (same project as Stage 1 and 2)
+1. **APIs & Services → Library** → search **Google Ads API** → **Enable**.
+2. **Google Auth Platform → Data Access → Add or remove scopes** → add `https://www.googleapis.com/auth/adwords` → **Save**.
+3. **Audience → Test users** → make sure the Google account that has access to the Google Ads account is listed.
+
+### Step 5: Login token (one time)
+1. Choose any private password and put it in `.env` → `ADMIN_KEY=...`, then restart.
+2. Open `http://localhost:8000/admin/ads/connect?key=YOUR_ADMIN_KEY` (or your live domain).
+3. Log in with the Google account that has access to the Google Ads account and allow access.
+4. The page shows a line like `GOOGLE_ADS_REFRESH_TOKEN=1//0g...`. Copy it into `.env` (and Vercel), restart.
+
+> While the Google Cloud app is in **Testing** mode, this token expires after 7 days. Repeat Step 5, or publish / verify the app to stop that.
+
+### Step 6: Google approval (the important one)
+Creator Insights is a **private beta**. Contact your **Google representative** and ask to allowlist your Google Ads account for **YouTube Creator Insights**. Google requires:
+- A planning tool or user interface that uses the Google Ads API (SofiaPulse is this).
+- Using it to explore YouTube creators for advertising opportunities.
+- A pre-screen assessment.
+- A signed data-licensing agreement and following data usage rules (with periodic audits).
+- Accepting the Google Ads API terms of service.
+
+Until approval, the Discover page shows "Waiting for Google approval", and any request explains what's missing.
+
+### Audience Insights (optional, separate approval)
+Audience research tools (audience composition, overlap, reach) use **AudienceInsightsService**, which needs its **own** allowlist. Ask the Google representative for both at the same time. Creator Insights access already includes the topic search this app uses.
+
+---
+
 ## Daily limits
 
 | API | Default limit |
@@ -120,6 +174,7 @@ Google says review usually takes **3–5 business days**.
 | YouTube Data API: search | 100 calls/day |
 | YouTube Data API: everything else | 10,000 units/day |
 | YouTube Analytics / Reporting API | Separate limits; see **APIs & Services → Quotas** |
+| Google Ads Creator / Trending Insights | 5 requests per second (the app caches results for 6 hours) |
 
 ---
 

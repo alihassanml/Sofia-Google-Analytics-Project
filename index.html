@@ -64,6 +64,28 @@
   .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
   .chips button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 14px; }
   .chips button:hover { border-color: var(--accent); color: var(--accent); }
+  .filters { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; max-width: 760px; margin: 14px auto 0; }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; }
+  .filters select { font: inherit; font-size: 14px; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fff; min-width: 150px; }
+  .filters select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .filters select.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .clear-filters { align-self: flex-end; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; padding: 8px 4px; }
+  .more-btn { display: block; margin: 14px auto 0; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 6px; padding: 1px 7px; margin-left: 6px; vertical-align: 1px; }
+  .tag.deal { background: var(--up-soft); color: var(--up); }
+  .tag.local { background: var(--accent-soft); color: var(--accent); }
+  .tag.shorts { background: var(--soft); color: var(--muted); }
+  .chips-inline { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chips-inline span { font-size: 12px; background: var(--soft); border-radius: 999px; padding: 2px 10px; color: var(--ink); }
+  .tool { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 20px; }
+  .tool input, .tool select { font: inherit; font-size: 15px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: #fff; }
+  .tool input { flex: 1; min-width: 220px; }
+  .tool input:focus, .tool select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .creator-card { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .creator-card .top { display: flex; gap: 14px; align-items: center; }
+  .creator-card .top .avatar { width: 56px; height: 56px; }
+  .steps { margin: 0; padding-left: 20px; color: var(--ink); font-size: 14px; }
+  .steps li { margin-bottom: 6px; }
   .quota { font-size: 13px; color: var(--muted); margin-top: 14px; }
   .quota.warn { color: var(--down); }
 
@@ -208,6 +230,7 @@
     <nav class="links" aria-label="Main">
       <button data-go="home" aria-current="page">Find creators</button>
       <button data-go="compare">Compare <span class="count hidden" id="nav-count">0</span></button>
+      <button data-go="discover">Discover</button>
       <button data-go="dash">My channel</button>
     </nav>
     <div class="right" id="nav-right"></div>
@@ -226,6 +249,37 @@
           <input id="q" placeholder="e.g. home workout, or youtube.com/@channel" aria-label="Topic or YouTube link" autocomplete="off" required>
           <button class="btn" id="go" type="submit">Search</button>
         </form>
+        <div class="filters" id="filters">
+          <label>Creator country
+            <select id="f-country"><option value="">Any country</option></select>
+          </label>
+          <label>Language
+            <select id="f-lang">
+              <option value="">Any language</option>
+              <option value="en">English</option><option value="ur">Urdu</option><option value="hi">Hindi</option>
+              <option value="ar">Arabic</option><option value="es">Spanish</option><option value="pt">Portuguese</option>
+              <option value="fr">French</option><option value="de">German</option><option value="id">Indonesian</option>
+              <option value="tr">Turkish</option>
+            </select>
+          </label>
+          <label>Subscribers
+            <select id="f-subs">
+              <option value="">Any size</option>
+              <option value="1000-10000">1K to 10K</option>
+              <option value="10000-100000">10K to 100K</option>
+              <option value="100000-1000000">100K to 1M</option>
+              <option value="1000000-0">1M and more</option>
+            </select>
+          </label>
+          <label>Sort by
+            <select id="f-order">
+              <option value="relevance">Best match</option>
+              <option value="viewCount">Most views</option>
+              <option value="videoCount">Most videos</option>
+            </select>
+          </label>
+          <button type="button" class="clear-filters hidden" id="f-clear">Clear filters</button>
+        </div>
         <div class="chips" id="chips">
           <button type="button">Fitness</button>
           <button type="button">Cooking</button>
@@ -242,6 +296,7 @@
     <section id="channel" class="hidden"></section>
     <section id="compare" class="hidden"></section>
     <section id="dash" class="hidden"></section>
+    <section id="discover" class="hidden"></section>
   </div>
 </main>
 
@@ -303,7 +358,7 @@ function message(box, text, kind = "error") { put(box, text ? el("div", { class:
 
 function page(name) {
   currentPage = name;
-  for (const p of ["home", "channel", "compare", "dash"]) $("#" + p).classList.toggle("hidden", p !== name);
+  for (const p of ["home", "channel", "compare", "dash", "discover"]) $("#" + p).classList.toggle("hidden", p !== name);
   document.querySelectorAll(".links button").forEach(b => b.toggleAttribute("aria-current", b.dataset.go === name || (name === "channel" && b.dataset.go === "home")));
   document.querySelectorAll(".links button[aria-current]").forEach(b => b.setAttribute("aria-current", "page"));
   window.scrollTo(0, 0);
@@ -314,6 +369,7 @@ document.addEventListener("click", (e) => {
   if (go === "home") page("home");
   if (go === "compare") openCompare();
   if (go === "dash") openDash();
+  if (go === "discover") openDiscover();
 });
 
 /* ---------- navbar right side ---------- */
@@ -347,6 +403,21 @@ async function updateQuota() {
    STAGE 1: find creators
    ========================================================= */
 const isLink = (s) => /youtu\.?be|youtube\.com/i.test(s) || s.startsWith("@") || /^UC[\w-]{22}$/.test(s);
+const COUNTRIES = ["US", "GB", "CA", "AU", "IN", "PK", "AE", "SA", "DE", "FR", "BR", "MX", "ID", "PH", "NG"];
+const countryOptions = (sel, withAny) => {
+  const opts = COUNTRIES.map(c => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+  sel.replaceChildren(...(withAny ? [el("option", { value: "" }, "Any country")] : []), ...opts.map(([v, t]) => el("option", { value: v }, t)));
+};
+countryOptions($("#f-country"), true);
+const filterEls = ["#f-country", "#f-lang", "#f-subs", "#f-order"].map(id => $(id));
+function paintFilters() {
+  let any = false;
+  filterEls.forEach(f => { const on = f.value && f.value !== "relevance"; f.classList.toggle("on", !!on); any = any || !!on; });
+  $("#f-clear").classList.toggle("hidden", !any);
+}
+filterEls.forEach(f => f.addEventListener("change", () => { paintFilters(); if ($("#q").value.trim() && !isLink($("#q").value.trim())) run($("#q").value); }));
+$("#f-clear").addEventListener("click", () => { filterEls.forEach(f => f.selectedIndex = 0); paintFilters(); if ($("#q").value.trim()) run($("#q").value); });
+
 async function run(q) {
   q = q.trim(); if (!q) return;
   const btn = $("#go"); btn.disabled = true;
@@ -355,9 +426,17 @@ async function run(q) {
     if (isLink(q)) await openChannel(q);
     else {
       put($("#results"), skel(76), skel(76), skel(76));
-      const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
-      put($("#results"), data.results.map(row));
-      if (!data.results.length) message($("#msg"), `No creators found for “${q}”. Try another word.`, "info");
+      const [min, max] = ($("#f-subs").value || "0-0").split("-");
+      const p = new URLSearchParams({ q, order: $("#f-order").value, country: $("#f-country").value, lang: $("#f-lang").value, min_subs: min, max_subs: max });
+      const data = await api(`/api/search?${p}`);
+      const cName = $("#f-country").value ? countryName($("#f-country").value) : "";
+      const extra = data.country_not_set || [];
+      put($("#results"), data.results.map(row),
+        extra.length ? el("button", { class: "btn ghost more-btn", onclick: (e) => { e.target.replaceWith(el("p", { class: "note", style: "text-align:center" }, `These creators are popular in ${cName} but haven't set a country on their channel.`), ...extra.map(row)); } },
+          `Show ${extra.length} more popular in ${cName} (country not set)`) : null);
+      if (!data.results.length) message($("#msg"), extra.length
+        ? `No creators in these results list ${cName} as their country. Tap the button below to see creators popular there.`
+        : `No creators match “${q}” with these filters. Try a different word or clear some filters.`, "info");
     }
   } catch (e) { $("#results").replaceChildren(); message($("#msg"), e.message); }
   finally { btn.disabled = false; updateQuota(); }
@@ -420,6 +499,7 @@ async function openChannel(q) {
       kpi("Total views", full(c.views)),
       kpi("Videos", full(c.videos))),
     avgBox,
+    stage3.ready ? googleAudienceCard(c.id) : null,
     el("div", { class: "card", style: "margin-top:16px" }, el("h2", {}, "Latest videos"), vids));
 
   try {
@@ -695,6 +775,126 @@ async function disconnect() {
   message($("#msg"), "Your channel is disconnected and your data is deleted.", "info");
 }
 
+
+/* =========================================================
+   STAGE 3: Discover (Google Ads Creator Insights)
+   ========================================================= */
+const stage3 = { ready: false, missing: [], tab: "creators", country: "US" };
+async function loadStage3() {
+  try { const s = await (await fetch("/api/stage3/status")).json(); Object.assign(stage3, { ready: s.ready, missing: s.missing }); } catch {}
+}
+
+function creatorCard(c) {
+  const aud = (c.audience || []).filter(a => a.share != null).sort((a, b) => b.share - a.share).slice(0, 6);
+  return el("div", { class: "creator-card" },
+    el("div", { class: "top" },
+      c.logo ? el("img", { class: "avatar", src: c.logo, alt: "" }) : el("div", { class: "avatar" }),
+      el("div", { style: "flex:1;min-width:0" },
+        el("div", { class: "name" }, c.title,
+          c.open_to_brand_deals ? el("span", { class: "tag deal" }, "Open to brand deals") : null,
+          c.local ? el("span", { class: "tag local" }, "Local creator") : null,
+          c.shorts_creator ? el("span", { class: "tag shorts" }, "Shorts") : null),
+        meta([c.handle, c.subscribers != null ? `${short(c.subscribers)} subscribers` : null, c.views != null ? `${short(c.views)} views` : null, c.videos != null ? `${short(c.videos)} videos` : null])),
+      c.id ? el("button", { class: "btn ghost", onclick: () => openChannel(c.id).catch(e => message($("#d-msg"), e.message)) }, "Open") : null),
+    aud.length ? el("div", {}, el("div", { class: "sub-title", style: "margin-top:12px" }, "Audience"),
+      el("div", { class: "chips-inline" }, ...aud.map(a => el("span", {}, `${a.name} ${a.share}%`)))) : null,
+    (c.content || []).length ? el("div", {}, el("div", { class: "sub-title", style: "margin-top:12px" }, "Makes content about"),
+      el("div", { class: "chips-inline" }, ...c.content.map(t => el("span", {}, t)))) : null);
+}
+
+function googleAudienceCard(channelId) {
+  const body = el("div", {});
+  const sel = el("select", { "aria-label": "Country" }); countryOptions(sel, false); sel.value = stage3.country;
+  const load = async () => {
+    stage3.country = sel.value;
+    put(body, skel(120));
+    try {
+      const c = await api(`/api/stage3/channel/${channelId}?country=${sel.value}`);
+      const aud = (c.audience || []).filter(a => a.share != null).sort((a, b) => b.share - a.share);
+      put(body,
+        c.open_to_brand_deals ? el("p", {}, el("span", { class: "tag deal", style: "margin:0" }, "Open to brand deals")) : null,
+        aud.length ? bars(aud.slice(0, 10), x => x.name, x => x.share, x => `${x.share}%`) : loading("Google has no audience data for this channel in this country."),
+        el("p", { class: "note" }, "From Google Ads Creator Insights. Shares are of the channel's subscribers."));
+    } catch (e) { message(body, e.message); }
+  };
+  sel.addEventListener("change", load);
+  return el("div", { class: "card", style: "margin-top:16px" },
+    el("div", { class: "card-head" }, el("h2", {}, "Audience insights from Google"), sel),
+    body,
+    el("button", { class: "btn ghost", onclick: (e) => { e.target.remove(); load(); } }, "Show audience insights"));
+}
+
+function openDiscover() {
+  page("discover");
+  const box = $("#discover");
+  if (!stage3.ready) {
+    put(box, el("div", { class: "connect-cta", style: "max-width:620px;text-align:left" },
+      el("h1", { style: "text-align:center" }, "Discover creators with Google data"),
+      el("p", { style: "text-align:center" }, "Find creators by topic and country, see local creators, who is open to brand deals, any channel's audience, trends and brand sentiment."),
+      el("div", { class: "card" },
+        el("h2", {}, "Waiting for Google approval"),
+        el("ol", { class: "steps" },
+          el("li", {}, "Ask your Google representative to allowlist your Google Ads account for Creator Insights."),
+          el("li", {}, "Add the Google Ads keys to .env (see listrequirement.md)."),
+          el("li", {}, "Restart the app. This page turns on by itself.")),
+        stage3.missing.length ? el("p", { class: "note" }, "Missing in .env: " + stage3.missing.join(", ")) : null)));
+    return;
+  }
+  const tabs = el("div", { class: "seg", role: "group", "aria-label": "Discover tools" },
+    ...[["creators", "Find creators"], ["trends", "Trends"]].map(([k, t]) =>
+      el("button", { "aria-pressed": stage3.tab === k, onclick: () => { stage3.tab = k; openDiscover(); } }, t)));
+  const input = el("input", { placeholder: stage3.tab === "creators" ? "Topic, e.g. skin care" : "Topic or brand, e.g. Nike", "aria-label": "Topic" });
+  const sel = el("select", { "aria-label": "Country" }); countryOptions(sel, false); sel.value = stage3.country;
+  const go = el("button", { class: "btn" }, stage3.tab === "creators" ? "Find creators" : "Show trends");
+  const out = el("div", {});
+  const form = el("form", { class: "tool" }, input, sel, go);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const topic = input.value.trim(); if (!topic) return;
+    stage3.country = sel.value; go.disabled = true; message($("#d-msg"), "");
+    put(out, skel(110), el("div", { style: "height:10px" }), skel(110));
+    try {
+      if (stage3.tab === "creators") {
+        const d = await api(`/api/stage3/creators?topic=${encodeURIComponent(topic)}&country=${sel.value}`);
+        put(out,
+          el("h2", {}, `Creators for “${d.topic}” in ${countryName(d.country)}`),
+          d.creators.length ? d.creators.map(creatorCard) : loading("No creators found."),
+          d.local_creators.length ? [el("h2", { style: "margin-top:24px" }, `More local creators in ${countryName(d.country)}`), ...d.local_creators.map(creatorCard)] : null);
+      } else {
+        const d = await api(`/api/stage3/trends?topic=${encodeURIComponent(topic)}&country=${sel.value}`);
+        put(out, d.trends.length ? d.trends.map(trendCard) : loading("No trend data for this topic."));
+      }
+    } catch (err) { put(out); message($("#d-msg"), err.message); }
+    finally { go.disabled = false; }
+  });
+  put(box,
+    el("div", { class: "page-head" }, el("div", { class: "grow" }, el("h1", {}, "Discover"),
+      el("div", { class: "meta" }, "Powered by Google Ads Creator Insights")), tabs),
+    form, el("div", { id: "d-msg" }), out);
+  input.focus();
+}
+
+const prettyKey = (k) => k.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase());
+function trendCard(t) {
+  const metricEls = Object.entries(t.metrics || {}).map(([k, v]) => {
+    const isPct = /percent|change/i.test(k);
+    const n = Number(v);
+    return kpi(prettyKey(k), isPct && !isNaN(n) ? `${n > 0 ? "▲ " : n < 0 ? "▼ " : ""}${Math.abs(n)}%` : (isNaN(n) ? String(v) : full(n)));
+  });
+  const s = (t.sentiment || []).at(-1);
+  return el("div", { class: "card", style: "margin-bottom:16px" },
+    el("div", { class: "card-head" }, el("h2", {}, t.name), t.trend ? el("span", { class: "badge", style: "margin:0" }, prettyKey(String(t.trend).toLowerCase())) : null),
+    metricEls.length ? el("div", { class: "kpis" }, ...metricEls) : null,
+    t.points.length > 1 ? el("div", { style: "margin-top:16px" }, lineChart(t.points.map(p => ({ value: Number(p.value) || 0, label: String(p.date || "") })), { height: 180 })) : null,
+    s ? el("div", {}, el("div", { class: "sub-title", style: "margin-top:20px" }, `Brand sentiment (${s.month})`),
+      el("div", { class: "split" }, ...["positive", "neutral", "negative"].map(k => el("span", { style: `width:${s.distribution[k] || 0}%` }))),
+      el("div", { class: "legend" }, ...["positive", "neutral", "negative"].map((k, i) => el("span", {}, el("i", { style: `background:${["#824DF1", "#C3A8F8", "#E3D6FC"][i]}` }), `${prettyKey(k)} ${s.distribution[k] ?? 0}%`))),
+      ...s.summaries.map(x => el("p", { class: "note", style: "font-size:13px;color:var(--ink)" }, el("b", {}, prettyKey(x.sentiment) + ": "), x.text))) : null,
+    t.videos.length ? el("div", {}, el("div", { class: "sub-title", style: "margin-top:20px" }, "Trending videos"),
+      ...t.videos.map(v => el("div", { class: "comment" }, v.url ? el("a", { href: v.url, target: "_blank", rel: "noopener", style: "font-weight:600;text-decoration:none" }, v.title) : el("b", {}, v.title), v.channel ? el("div", { class: "note", style: "margin:0" }, v.channel) : null))) : null,
+    t.local_creators.length ? el("div", {}, el("div", { class: "sub-title", style: "margin-top:20px" }, "Local creators on this trend"), ...t.local_creators.map(creatorCard)) : null);
+}
+
 /* ---------- start ---------- */
 const CONNECT_MESSAGES = {
   cancelled: "Connection cancelled. You can try again any time.",
@@ -708,7 +908,7 @@ const CONNECT_MESSAGES = {
   updateQuota();
   const result = new URLSearchParams(location.search).get("connect");
   if (result) history.replaceState(null, "", "/");
-  await loadMe();
+  await Promise.all([loadMe(), loadStage3()]);
   if (result === "ok" && me.connected) openDash();
   else if (CONNECT_MESSAGES[result]) message($("#msg"), CONNECT_MESSAGES[result], result === "cancelled" ? "info" : "error");
 })();

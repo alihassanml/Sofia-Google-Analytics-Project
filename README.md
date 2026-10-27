@@ -1,4 +1,4 @@
-# YouTube Creator Intelligence Platform: Stage 1 + Stage 2
+# SofiaPulse: YouTube Creator Intelligence (Stage 1 + 2 + 3)
 
 One FastAPI app with two parts:
 
@@ -14,8 +14,8 @@ Later this connects to **Sofia Loop**.
 | Stage | What it does | APIs | Google approval |
 |---|---|---|---|
 | 1 · Public creator data | Look up any public channel | YouTube Data API v3 | Not needed |
-| **2 · Creator connected analytics (this update)** | Creator logs in, sees private stats | YouTube Analytics API + YouTube Reporting API | OAuth app review (3–5 business days) |
-| 3 · Advanced creator intelligence | Find creators by audience, trends, sentiment | Google Ads Creator Insights + Audience Insights | Allowlist via Google rep |
+| 2 · Creator connected analytics | Creator logs in, sees private stats | YouTube Analytics API + YouTube Reporting API | OAuth app review (3–5 business days) |
+| **3 · Advanced creator intelligence (this update)** | Discover creators by topic + country, local creators, brand-deal readiness, any channel's audience, trends, brand sentiment | Google Ads Creator Insights | Allowlist via Google rep |
 
 ---
 
@@ -29,7 +29,34 @@ Later this connects to **Sofia Loop**.
 | Comments per video | `commentThreads.list` |
 | Compare 2–5 channels | `channels.list` |
 
-## Stage 2 features (new)
+## Stage 1 filters (new)
+
+| Filter | How it works |
+|---|---|
+| **Creator country** | Asks YouTube for results popular in that country, then keeps creators whose channel country matches. Creators who never set a country appear behind a "Show more" button. |
+| **Language** | YouTube's `relevanceLanguage`: results most relevant to that language |
+| **Subscribers** | 1K–10K, 10K–100K, 100K–1M, 1M+ (hidden counts are excluded when a range is chosen) |
+| **Sort by** | Best match, most views, most videos |
+
+Each search reads 50 channels in **one** search call, then filters, so filters never use extra searches.
+
+## Stage 3 features (new, needs Google approval)
+
+| Feature | Where | Google Ads API method |
+|---|---|---|
+| **Find creators by topic + country** | Discover → Find creators | `generateCreatorInsights` (`searchTopics`) |
+| **Local creators** (based in and watched in that country) | Discover → Find creators | `supplementalData: LOCAL_CREATOR_DATA` |
+| **Open to brand deals** badge | Discover + channel page | `partnershipOpportunities` |
+| **Audience insights for any channel** (no login) | "Audience insights from Google" card on channel page | `generateCreatorInsights` (`searchChannels`) |
+| **Trends** for a topic or brand + trending videos | Discover → Trends | `generateTrendingInsights` |
+| **Brand sentiment** (positive / neutral / negative + summaries) | Discover → Trends (brands only) | `supplementalData: BRAND_SENTIMENT_DATA` |
+| Topic lookup (text → Google topic ID) | automatic | `searchAudienceInsightsAttributes` |
+
+Until the keys are added and Google approves, the Discover page shows what's still needed.
+
+> Stage 3 was built from Google's documentation and tested against simulated responses. Real responses can only be checked after approval; if Google names a field differently, only the small `shape_creator` / `stage3_trends` functions in `app.py` need adjusting.
+
+## Stage 2 features
 
 | Feature | What the creator sees | API |
 |---|---|---|
@@ -121,11 +148,20 @@ uvicorn app:app --reload --port 8000
 | Method | Route | Returns |
 |---|---|---|
 | GET | `/api/status` | Keys set? Searches left today |
-| GET | `/api/search?q=fitness` | Channels with stats |
+| GET | `/api/search?q=fitness&country=PK&lang=ur&min_subs=10000&max_subs=100000&order=relevance` | Filtered creators (+ `country_not_set`) |
 | GET | `/api/channel?q=@handle` | One channel (link, @handle, ID, video link) |
 | GET | `/api/channel/{channel_id}/videos` | Latest videos + averages |
 | GET | `/api/video/{video_id}/comments` | Comments |
 | GET | `/api/compare?ids=UC...,UC...` | 2–5 channels side by side |
+
+### Stage 3 (Google Ads, after approval)
+| Method | Route | Returns |
+|---|---|---|
+| GET | `/api/stage3/status` | Ready? Which keys are missing |
+| GET | `/api/stage3/creators?topic=skin care&country=PK` | Creators + local creators |
+| GET | `/api/stage3/channel/{channel_id}?country=US` | Google audience insights for one channel |
+| GET | `/api/stage3/trends?topic=Nike&country=US` | Trends, videos, brand sentiment |
+| GET | `/admin/ads/connect?key=ADMIN_KEY` | One-time: get `GOOGLE_ADS_REFRESH_TOKEN` |
 
 ### Stage 2 (logged-in creator only)
 | Method | Route | Returns |
@@ -171,6 +207,7 @@ uvicorn app:app --reload --port 8000
 
 ---
 
-## Next: Stage 3
+## Next
 
-Google Ads **Creator Insights** + **Audience Insights**: find creators by audience, see any channel's audience without login, trends and brand sentiment. Needs the allowlist through the client's Google representative.
+- Ask the Google rep for **Audience Insights** too (audience composition, overlap, reach).
+- Connect to **Sofia Loop** using the API routes above.
