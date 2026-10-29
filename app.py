@@ -925,7 +925,7 @@ async def ads_access_token() -> str:
 
 ADS_FRIENDLY = {
     "CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE": "Your Google Ads account is not approved (allowlisted) for this "
-        "feature yet. Ask your Google representative to enable Creator Insights.",
+        "feature yet. Ask your Google representative to enable it (Creator Insights or Audience Insights).",
     "DEVELOPER_TOKEN_NOT_APPROVED": "Your Google Ads developer token only has test access. Apply for Basic access "
         "in Google Ads → Tools → API Center.",
     "DEVELOPER_TOKEN_PROHIBITED": "This developer token can't be used with this Google Cloud project.",
@@ -1142,6 +1142,184 @@ async def stage3_trends(topic: str = Query(..., min_length=2, max_length=80),
             "local_creators": [c for cr in tr.get("relatedLocalCreators", []) or [] for c in shape_creator(cr, True)][:8],
         })
     return {"topic": t["name"], "country": country, "is_brand": "BRAND" in t["capabilities"], "trends": trends}
+
+
+# ---------- Audience building blocks (shared by the features below) ----------
+AGE_ENUMS = {"18-24": "AGE_RANGE_18_24", "25-34": "AGE_RANGE_25_34", "35-44": "AGE_RANGE_35_44",
+             "45-54": "AGE_RANGE_45_54", "55-64": "AGE_RANGE_55_64", "65+": "AGE_RANGE_65_UP"}
+GENDER_ENUMS = {"female": "FEMALE", "male": "MALE"}
+AGE_Q = Query("", pattern=r"^(|18-24|25-34|35-44|45-54|55-64|65\+)$")
+GENDER_Q = Query("", pattern="^(|female|male)$")
+
+
+async def audience_parts(country: str, age: str, gender: str, interest: str) -> dict:
+    """Turn simple choices into Google's audience pieces."""
+    topic = await find_topic(interest, "") if interest.strip() else None
+    return {"country": country_loc(country),
+            "age": {"type": AGE_ENUMS[age]} if age else None,
+            "gender": {"type": GENDER_ENUMS[gender]} if gender else None,
+            "topic": topic}
+
+
+def insights_audience(p: dict) -> dict:
+    a = {"countryLocations": [p["country"]]}
+    if p["age"]:
+        a["ageRanges"] = [p["age"]]
+    if p["gender"]:
+        a["gender"] = p["gender"]
+    if p["topic"]:
+        a["topicAudienceCombinations"] = [{"attributes": [{"entity": {"knowledgeGraphMachineId": p["topic"]["id"]}}]}]
+    return a
+
+
+def describe(p: dict, country: str) -> str:
+    bits = [{"FEMALE": "Women", "MALE": "Men"}[p["gender"]["type"]] if p["gender"] else "People",
+            f"aged {[k for k, v in AGE_ENUMS.items() if v == p['age']['type']][0]}" if p["age"] else "",
+            f"interested in {p['topic']['name']}" if p["topic"] else "", f"in {country}"]
+    return " ".join(b for b in bits if b)
+
+
+def meta_name(m: dict) -> str:
+    m = m or {}
+    return m.get("displayName") or (m.get("youtubeChannelMetadata") or {}).get("channelName", "") or ""
+
+
+def pct(v):
+    try:
+        f = float(v)
+        return round(f * 100, 1) if f <= 1 else round(f, 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def first_number(d: dict, *keys):
+    for k in keys:
+        if d.get(k) is not None:
+            return _num(d[k])
+    return None
+
+
+# ---------- Gap 2: find creators by AUDIENCE (Creator Insights) ----------
+@app.get("/api/stage3/creators-by-audience")
+async def stage3_creators_by_audience(country: str = Query("US", pattern="^[A-Z]{2}$"),
+                                      age: str = AGE_Q, gender: str = GENDER_Q,
+                                      interest: str = Query("", max_length=80)):
+    """Creators whose audience matches age / gender / interest in a country."""
+    p = await audience_parts(country, age, gender, interest)
+    attrs = [{"ageRange": p["age"]}] if p["age"] else []
+    attrs += [{"gender": p["gender"]}] if p["gender"] else []
+    attrs += [{"entity": {"knowledgeGraphMachineId": p["topic"]["id"]}}] if p["topic"] else []
+    if not attrs:
+        raise HTTPException(400, "Pick at least one: age, gender or interest.")
+    data = await ads_post("generateCreatorInsights", {
+        "customerInsightsGroup": ADS_GROUP,
+        "countryLocations": [p["country"]],
+        "searchAttributes": {"audienceAttributes": attrs},
+    })
+    return {"audience": describe(p, countryname(country)),
+            "creators": [c for cr in data.get("creatorInsights", []) for c in shape_creator(cr)]}
+
+
+# ---------- Gap 1: Audience Insights (separate Google allowlist) ----------
+async def _section(coro):
+    """Run one Audience Insights call; return its result or a friendly error, so one
+    failing part doesn't hide the others."""
+    try:
+        return {"ok": True, "data": await coro}
+    except HTTPException as e:
+        return {"ok": False, "error": e.detail}
+
+
+async def _reach(p: dict):
+    data = await ads_post("generateTargetingSuggestionMetrics", {
+        "customerInsightsGroup": ADS_GROUP, "audiences": [insights_audience(p)]})
+    sug = (data.get("suggestions") or [{}])[0]
+    return {"youtube_reach": first_number(sug, "potentialYoutubeReach", "potentialYouTubeReach"),
+            "coverage": pct(sug.get("coverage")), "index": sug.get("index")}
+
+
+async def _composition(p: dict):
+    data = await ads_post("generateAudienceCompositionInsights", {
+        "customerInsightsGroup": ADS_GROUP, "audience": insights_audience(p),
+        "dimensions": ["AFFINITY_USER_INTEREST", "IN_MARKET_USER_INTEREST", "YOUTUBE_CHANNEL"]})
+    labels = {"AFFINITY_USER_INTEREST": "Interests", "IN_MARKET_USER_INTEREST": "Shopping for",
+              "YOUTUBE_CHANNEL": "YouTube channels they watch"}
+    sections = []
+    for sec in data.get("sections", []) or []:
+        items = []
+        for a in (sec.get("topAttributes") or [])[:10]:
+            m = a.get("metrics") or {}
+            items.append({"name": meta_name(a.get("attributeMetadata")),
+                          "share": pct(m.get("audienceShare")),
+                          "index": round(float(m["index"]), 1) if m.get("index") is not None else None})
+        items = [i for i in items if i["name"]]
+        if items:
+            sections.append({"title": labels.get(sec.get("dimension"), prettify(sec.get("dimension", ""))), "items": items})
+    return {"sections": sections}
+
+
+async def _overlap(p: dict):
+    primary = {"gender": p["gender"]} if p["gender"] else {"ageRange": p["age"]}
+    data = await ads_post("generateAudienceOverlapInsights", {
+        "customerInsightsGroup": ADS_GROUP, "countryLocation": p["country"], "primaryAttribute": primary,
+        "dimensions": ["AFFINITY_USER_INTEREST", "IN_MARKET_USER_INTEREST"]})
+    base = first_number(data.get("primaryAttributeMetadata") or {}, "potentialYoutubeReach")
+    items = []
+    for dim in data.get("dimensionResults", []) or []:
+        for it in dim.get("items", []) or []:
+            inter = first_number(it, "potentialYoutubeReachIntersection")
+            name = meta_name(it.get("attributeMetadata"))
+            if name and inter is not None:
+                items.append({"name": name, "shared_reach": inter,
+                              "percent": round(inter * 100 / base, 1) if base else None})
+    items.sort(key=lambda x: -(x["shared_reach"] or 0))
+    return {"primary": meta_name(data.get("primaryAttributeMetadata")) or ("Gender" if p["gender"] else "Age"),
+            "primary_reach": base, "items": items[:12]}
+
+
+def prettify(code: str) -> str:
+    return code.replace("_", " ").title()
+
+
+def countryname(code: str) -> str:
+    names = {"US": "United States", "GB": "United Kingdom", "CA": "Canada", "AU": "Australia", "IN": "India",
+             "PK": "Pakistan", "AE": "United Arab Emirates", "SA": "Saudi Arabia", "DE": "Germany", "FR": "France",
+             "BR": "Brazil", "MX": "Mexico", "ID": "Indonesia", "PH": "Philippines", "NG": "Nigeria"}
+    return names.get(code, code)
+
+
+@app.get("/api/stage3/audience")
+async def stage3_audience(country: str = Query("US", pattern="^[A-Z]{2}$"),
+                          age: str = AGE_Q, gender: str = GENDER_Q,
+                          interest: str = Query("", max_length=80)):
+    """Reach, what the audience likes, and audience overlap, in one call."""
+    import asyncio
+    p = await audience_parts(country, age, gender, interest)
+    tasks = [_section(_reach(p)), _section(_composition(p))]
+    if p["gender"] or p["age"]:
+        tasks.append(_section(_overlap(p)))
+    results = await asyncio.gather(*tasks)
+    return {"audience": describe(p, countryname(country)),
+            "reach": results[0], "composition": results[1],
+            "overlap": results[2] if len(results) > 2 else
+            {"ok": False, "error": "Pick an age or gender to see audience overlap."}}
+
+
+@app.get("/api/stage3/targeting-ideas")
+async def stage3_targeting_ideas(description: str = Query(..., min_length=5, max_length=500),
+                                 country: str = Query("US", pattern="^[A-Z]{2}$")):
+    """Describe an audience in plain English, get ready-to-use YouTube ad audiences."""
+    data = await ads_post("generateSuggestedTargetingInsights", {
+        "customerInsightsGroup": ADS_GROUP,
+        "audienceDescription": {"countryLocations": [country_loc(country)], "audienceDescription": description}})
+    ideas = []
+    for s in data.get("suggestions", []) or []:
+        parts = [meta_name(x) for key in ("userInterests", "ageRanges", "gender", "parentalStatus", "locations")
+                 for x in (s.get(key) if isinstance(s.get(key), list) else [s.get(key)] if s.get(key) else [])]
+        ideas.append({"segments": [x for x in parts if x],
+                      "youtube_reach": first_number(s, "potentialYoutubeReach", "potentialYouTubeReach"),
+                      "coverage": pct(s.get("coverage")), "index": s.get("index")})
+    return {"description": description, "country": country, "ideas": [i for i in ideas if i["segments"]]}
 
 
 # ---------- One-time admin step: get GOOGLE_ADS_REFRESH_TOKEN ----------

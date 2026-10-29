@@ -50,7 +50,14 @@ Each search reads 50 channels in **one** search call, then filters, so filters n
 | **Audience insights for any channel** (no login) | "Audience insights from Google" card on channel page | `generateCreatorInsights` (`searchChannels`) |
 | **Trends** for a topic or brand + trending videos | Discover → Trends | `generateTrendingInsights` |
 | **Brand sentiment** (positive / neutral / negative + summaries) | Discover → Trends (brands only) | `supplementalData: BRAND_SENTIMENT_DATA` |
+| **Find creators by audience** (age, gender, interest) | Discover → By audience | `generateCreatorInsights` (`searchAttributes`) |
+| **Reach estimate**: how many people you can reach on YouTube | Discover → Audience research | `generateTargetingSuggestionMetrics` * |
+| **What an audience likes** (interests, shopping for, channels they watch) | Discover → Audience research | `generateAudienceCompositionInsights` * |
+| **Audience overlap** | Discover → Audience research | `generateAudienceOverlapInsights` * |
+| **Ad audience ideas** from a plain-English description | Discover → Audience research | `generateSuggestedTargetingInsights` * |
 | Topic lookup (text → Google topic ID) | automatic | `searchAudienceInsightsAttributes` |
+
+\* Audience Insights: needs its **own** Google allowlist (separate from Creator Insights). Each part of Audience research shows its own message if it isn't approved yet, so the rest still works.
 
 Until the keys are added and Google approves, the Discover page shows what's still needed.
 
@@ -161,6 +168,9 @@ uvicorn app:app --reload --port 8000
 | GET | `/api/stage3/creators?topic=skin care&country=PK` | Creators + local creators |
 | GET | `/api/stage3/channel/{channel_id}?country=US` | Google audience insights for one channel |
 | GET | `/api/stage3/trends?topic=Nike&country=US` | Trends, videos, brand sentiment |
+| GET | `/api/stage3/creators-by-audience?country=US&age=25-34&gender=female&interest=skin care` | Creators by audience |
+| GET | `/api/stage3/audience?country=US&age=25-34&gender=female&interest=travel` | Reach + what they like + overlap |
+| GET | `/api/stage3/targeting-ideas?description=fathers in their 30s who fish&country=US` | Ad audience ideas |
 | GET | `/admin/ads/connect?key=ADMIN_KEY` | One-time: get `GOOGLE_ADS_REFRESH_TOKEN` |
 
 ### Stage 2 (logged-in creator only)
@@ -209,5 +219,4 @@ uvicorn app:app --reload --port 8000
 
 ## Next
 
-- Ask the Google rep for **Audience Insights** too (audience composition, overlap, reach).
 - Connect to **Sofia Loop** using the API routes above.

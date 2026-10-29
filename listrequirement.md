@@ -14,6 +14,7 @@
 | 8 | Google Ads login token | 3 | `GOOGLE_ADS_REFRESH_TOKEN` | No |
 | 9 | Admin password (you make it) | 3 | `ADMIN_KEY` | No |
 | 10 | Creator Insights allowlist | 3 | — | **Yes, via Google rep** |
+| 11 | Audience Insights allowlist | 3 | — | **Yes, via Google rep (separate)** |
 
 Everything lives in **one Google Cloud project**. All free, with daily limits.
 
@@ -162,8 +163,15 @@ Creator Insights is a **private beta**. Contact your **Google representative** a
 
 Until approval, the Discover page shows "Waiting for Google approval", and any request explains what's missing.
 
-### Audience Insights (optional, separate approval)
-Audience research tools (audience composition, overlap, reach) use **AudienceInsightsService**, which needs its **own** allowlist. Ask the Google representative for both at the same time. Creator Insights access already includes the topic search this app uses.
+### Step 7: Audience Insights approval (separate)
+The **Audience research** tab (reach, what an audience likes, overlap, ad audience ideas) uses **AudienceInsightsService**, which needs its **own** allowlist. Ask the Google representative for it at the same time as Creator Insights. Google requires:
+- Existing access, or eligibility for access, to **Insights Finder** (https://ads.google.com/intl/en_us/home/tools/insights-finder/).
+- A planning tool or user interface that uses the API (SofiaPulse is this).
+- Using it for media planning or similar.
+- A pre-screen assessment, following data usage rules, and periodic audits.
+- Accepting the Google Ads API terms and data usage policy.
+
+No new keys are needed: it uses the same Stage 3 keys. Creator Insights access already includes the topic search this app uses.
 
 ---
 

@@ -841,37 +841,102 @@ function openDiscover() {
     return;
   }
   const tabs = el("div", { class: "seg", role: "group", "aria-label": "Discover tools" },
-    ...[["creators", "Find creators"], ["trends", "Trends"]].map(([k, t]) =>
+    ...[["creators", "By topic"], ["audience", "By audience"], ["trends", "Trends"], ["research", "Audience research"]].map(([k, t]) =>
       el("button", { "aria-pressed": stage3.tab === k, onclick: () => { stage3.tab = k; openDiscover(); } }, t)));
-  const input = el("input", { placeholder: stage3.tab === "creators" ? "Topic, e.g. skin care" : "Topic or brand, e.g. Nike", "aria-label": "Topic" });
-  const sel = el("select", { "aria-label": "Country" }); countryOptions(sel, false); sel.value = stage3.country;
-  const go = el("button", { class: "btn" }, stage3.tab === "creators" ? "Find creators" : "Show trends");
   const out = el("div", {});
-  const form = el("form", { class: "tool" }, input, sel, go);
+  const sel = el("select", { "aria-label": "Country" }); countryOptions(sel, false); sel.value = stage3.country;
+  const mkSelect = (label, opts) => el("select", { "aria-label": label }, ...opts.map(([v, t]) => el("option", { value: v }, t)));
+  const ageSel = mkSelect("Age", [["", "Any age"], ["18-24", "18 to 24"], ["25-34", "25 to 34"], ["35-44", "35 to 44"], ["45-54", "45 to 54"], ["55-64", "55 to 64"], ["65+", "65+"]]);
+  const genSel = mkSelect("Gender", [["", "Any gender"], ["female", "Women"], ["male", "Men"]]);
+  const tab = stage3.tab;
+  const input = el("input", { placeholder: { creators: "Topic, e.g. skin care", audience: "Interest (optional), e.g. fitness", trends: "Topic or brand, e.g. Nike", research: "Interest (optional), e.g. travel" }[tab], "aria-label": "Topic or interest" });
+  const go = el("button", { class: "btn" }, { creators: "Find creators", audience: "Find creators", trends: "Show trends", research: "Analyze audience" }[tab]);
+  const usesAudience = tab === "audience" || tab === "research";
+  const form = el("form", { class: "tool" }, input, ...(usesAudience ? [ageSel, genSel] : []), sel, go);
+  const audQuery = () => new URLSearchParams({ country: sel.value, age: ageSel.value, gender: genSel.value, interest: input.value.trim() });
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const topic = input.value.trim(); if (!topic) return;
+    const topic = input.value.trim();
+    if (!usesAudience && !topic) return;
+    if (tab === "audience" && !topic && !ageSel.value && !genSel.value) { message($("#d-msg"), "Pick at least one: age, gender or interest.", "info"); return; }
     stage3.country = sel.value; go.disabled = true; message($("#d-msg"), "");
     put(out, skel(110), el("div", { style: "height:10px" }), skel(110));
     try {
-      if (stage3.tab === "creators") {
+      if (tab === "creators") {
         const d = await api(`/api/stage3/creators?topic=${encodeURIComponent(topic)}&country=${sel.value}`);
         put(out,
           el("h2", {}, `Creators for “${d.topic}” in ${countryName(d.country)}`),
           d.creators.length ? d.creators.map(creatorCard) : loading("No creators found."),
           d.local_creators.length ? [el("h2", { style: "margin-top:24px" }, `More local creators in ${countryName(d.country)}`), ...d.local_creators.map(creatorCard)] : null);
-      } else {
+      } else if (tab === "audience") {
+        const d = await api(`/api/stage3/creators-by-audience?${audQuery()}`);
+        put(out, el("h2", {}, `Creators whose audience is: ${d.audience}`),
+          d.creators.length ? d.creators.map(creatorCard) : loading("No creators match this audience."));
+      } else if (tab === "trends") {
         const d = await api(`/api/stage3/trends?topic=${encodeURIComponent(topic)}&country=${sel.value}`);
         put(out, d.trends.length ? d.trends.map(trendCard) : loading("No trend data for this topic."));
+      } else {
+        const d = await api(`/api/stage3/audience?${audQuery()}`);
+        put(out, el("h2", {}, d.audience), researchView(d));
       }
     } catch (err) { put(out); message($("#d-msg"), err.message); }
     finally { go.disabled = false; }
   });
+
+  const extra = tab === "research" ? targetingIdeasCard(sel) : null;
   put(box,
     el("div", { class: "page-head" }, el("div", { class: "grow" }, el("h1", {}, "Discover"),
-      el("div", { class: "meta" }, "Powered by Google Ads Creator Insights")), tabs),
-    form, el("div", { id: "d-msg" }), out);
+      el("div", { class: "meta" }, "Powered by Google Ads Creator Insights and Audience Insights")), tabs),
+    form, el("div", { id: "d-msg" }), out, extra);
   input.focus();
+}
+
+
+function sectionBox(title, sec, render) {
+  return el("div", { class: "card" }, el("h2", {}, title),
+    sec.ok ? render(sec.data) : el("div", { class: "msg info", style: "margin:0;max-width:none;text-align:left" }, sec.error));
+}
+function researchView(d) {
+  return el("div", {},
+    el("div", { class: "kpis" },
+      d.reach.ok ? kpi("People you can reach on YouTube", d.reach.data.youtube_reach != null ? short(d.reach.data.youtube_reach) : "Not shown",
+        d.reach.data.coverage != null ? el("div", { class: "s", style: "margin:0" }, `${d.reach.data.coverage}% of the target audience`) : null)
+        : kpi("People you can reach on YouTube", "Not available", el("div", { class: "s", style: "margin:0" }, d.reach.error))),
+    el("div", { style: "height:16px" }),
+    sectionBox("What this audience likes", d.composition, (c) => c.sections.length
+      ? el("div", { class: "grid" }, ...c.sections.map(sec => el("div", {}, el("div", { class: "sub-title" }, sec.title),
+          ...bars(sec.items, x => x.name, x => x.share || 0, x => x.index != null ? `${x.index}x` : (x.share != null ? `${x.share}%` : "")))),
+        )
+      : loading("No data for this audience.")),
+    el("p", { class: "note" }, "“2.4x” means this audience is 2.4 times more likely than average to have that interest."),
+    el("div", { style: "height:16px" }),
+    sectionBox("Audience overlap", d.overlap, (o) => o.items.length
+      ? el("div", {}, el("p", { class: "note", style: "margin:0 0 12px" }, `How many of the ${o.primary} audience${o.primary_reach ? ` (${short(o.primary_reach)} on YouTube)` : ""} also belong to each group.`),
+          ...bars(o.items, x => x.name, x => x.shared_reach, x => x.percent != null ? `${x.percent}%` : short(x.shared_reach)))
+      : loading("No overlap data.")));
+}
+function targetingIdeasCard(countrySel) {
+  const box = el("div", {});
+  const text = el("input", { placeholder: "Describe your audience, e.g. fathers in their 30s who enjoy fishing", "aria-label": "Audience description" });
+  const go = el("button", { class: "btn" }, "Get ad audience ideas");
+  const form = el("form", { class: "tool", style: "margin:0 0 12px" }, text, go);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (text.value.trim().length < 5) return;
+    go.disabled = true; put(box, skel(120));
+    try {
+      const d = await api(`/api/stage3/targeting-ideas?description=${encodeURIComponent(text.value.trim())}&country=${countrySel.value}`);
+      put(box, d.ideas.length ? d.ideas.map((i, n) => el("div", { class: "comment" },
+        el("div", { class: "who" }, `Idea ${n + 1}`, i.youtube_reach != null ? el("span", { class: "tag local" }, `${short(i.youtube_reach)} reach`) : null),
+        el("div", { class: "chips-inline" }, ...i.segments.map(t => el("span", {}, t))))) : loading("No ideas for this description."));
+    } catch (err) { message(box, err.message); }
+    finally { go.disabled = false; }
+  });
+  return el("div", { class: "card", style: "margin-top:24px" },
+    el("h2", {}, "Ad audience ideas from a description"),
+    el("p", { class: "note", style: "margin:0 0 12px" }, "Google suggests ready-to-use YouTube ad audiences. Uses the country picked above."),
+    form, box);
 }
 
 const prettyKey = (k) => k.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase());
